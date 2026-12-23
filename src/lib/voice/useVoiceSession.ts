@@ -1,0 +1,534 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createSingleTabLock, unlockAudioContextSync, type SingleTabLock } from "./audioUnlock";
+import { BackendToolRunner } from "./backendTools";
+import { BargeInController } from "./bargeInController";
+import { executeClientTool } from "./clientTools";
+import { VOICE_CONFIG } from "./config";
+import { detectVoiceLocale, getGreetingText } from "./greeting";
+import { DualMemoryManager } from "./memoryManager";
+import { VoiceObservabilityTracker } from "./observability";
+import { VoiceTransportManager } from "./transport";
+import type {
+  PageContextSnapshot,
+  VoiceConnectionStatus,
+  VoiceSessionHandshakeResponse,
+  VoiceToolCall,
+} from "./types";
+import { SilenceWatchdog } from "./watchdog";
+
+function downsampleAndEncodePcm16(
+  float32: Float32Array,
+  fromRate: number,
+  toRate: number,
+): { base64: string; rms: number } {
+  let sumSq = 0;
+  for (let i = 0; i < float32.length; i++) {
+    sumSq += float32[i] * float32[i];
+  }
+  const rms = Math.sqrt(sumSq / Math.max(1, float32.length));
+
+  const ratio = fromRate / toRate;
+  const outLength = ratio > 1 ? Math.floor(float32.length / ratio) : float32.length;
+  const pcm16 = new Int16Array(outLength);
+
+  for (let i = 0; i < outLength; i++) {
+    const srcIdx = ratio > 1 ? Math.min(float32.length - 1, Math.floor(i * ratio)) : i;
+    const s = Math.max(-1, Math.min(1, float32[srcIdx]));
+    pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+
+  const bytes = new Uint8Array(pcm16.buffer);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return { base64: btoa(binary), rms };
+}
+
+function pcm16Base64ToFloat32(base64: string): Float32Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const pcm16 = new Int16Array(bytes.buffer);
+  const out = new Float32Array(pcm16.length);
+  for (let i = 0; i < pcm16.length; i++) {
+    out[i] = pcm16[i] / 0x8000;
+  }
+  return out;
+}
+
+export interface PendingToastState {
+  summary: string;
+  cancel: () => void;
+}
+
+export interface UseVoiceSessionOptions {
+  getActivePageSnapshot: () => PageContextSnapshot;
+  systemInstruction: string;
+  navigate: (path: string) => void;
+}
+
+const CLIENT_TOOLS = new Set(["fill_form_field", "navigate_to", "highlight_element"]);
+
+export function useVoiceSession(opts: UseVoiceSessionOptions) {
+  const [status, setStatus] = useState<VoiceConnectionStatus>("idle");
+  const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
+  const [transcriptPreview, setTranscriptPreview] = useState<string>("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pendingToast, setPendingToast] = useState<PendingToastState | null>(null);
+
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const gainNodeRef = useRef<GainNode | null>(null);
+  const nextPlayTimeRef = useRef<number>(0);
+  const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const transportRef = useRef<VoiceTransportManager | null>(null);
+  const bargeInRef = useRef<BargeInController | null>(null);
+  const watchdogRef = useRef<SilenceWatchdog | null>(null);
+  const memoryRef = useRef<DualMemoryManager>(new DualMemoryManager());
+  const obsRef = useRef<VoiceObservabilityTracker | null>(null);
+  const backendRunnerRef = useRef<BackendToolRunner | null>(null);
+  const tabLockRef = useRef<SingleTabLock | null>(null);
+  const sessionMetaRef = useRef<{ sessionId: string; closeToken: string; startedAt: number } | null>(
+    null,
+  );
+  const visibilityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const turnIdRef = useRef<string>("turn-0");
+  const pendingContextUpdateRef = useRef<PageContextSnapshot | null>(null);
+  const isAgentSpeakingRef = useRef<boolean>(false);
+
+  const flushPlaybackBuffer = useCallback(() => {
+    for (const src of activeSourcesRef.current) {
+      try {
+        src.stop();
+      } catch {
+        // Ignore already-stopped nodes
+      }
+    }
+    activeSourcesRef.current.clear();
+    if (audioCtxRef.current) {
+      nextPlayTimeRef.current = audioCtxRef.current.currentTime;
+    }
+    isAgentSpeakingRef.current = false;
+    setIsAgentSpeaking(false);
+    bargeInRef.current?.setAgentSpeaking(false);
+    watchdogRef.current?.setAgentSpeaking(false);
+  }, []);
+
+  const stopSession = useCallback(
+    async (
+      reason:
+        | "user_hangup"
+        | "watchdog_cap"
+        | "visibility_timeout"
+        | "pagehide"
+        | "quota_cutoff"
+        | "error" = "user_hangup",
+      useBeacon = false,
+    ) => {
+      if (visibilityTimerRef.current) {
+        clearTimeout(visibilityTimerRef.current);
+        visibilityTimerRef.current = null;
+      }
+
+      watchdogRef.current?.stop();
+      watchdogRef.current = null;
+
+      backendRunnerRef.current?.abortAll();
+      backendRunnerRef.current = null;
+
+      flushPlaybackBuffer();
+      bargeInRef.current?.dispose();
+      bargeInRef.current = null;
+
+      processorRef.current?.disconnect();
+      processorRef.current = null;
+
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+
+      tabLockRef.current?.release();
+      tabLockRef.current = null;
+      setPendingToast(null);
+
+      const meta = sessionMetaRef.current;
+      sessionMetaRef.current = null;
+
+      if (transportRef.current) {
+        await transportRef.current.close();
+        transportRef.current = null;
+      }
+
+      if (meta) {
+        const audioSecondsUsed = Math.round((Date.now() - meta.startedAt) / 1000);
+        const metrics = obsRef.current?.getSafeSnapshot(audioSecondsUsed);
+        const payload = JSON.stringify({
+          sessionId: meta.sessionId,
+          closeToken: meta.closeToken,
+          reason,
+          audioSecondsUsed,
+          metrics,
+        });
+        if (useBeacon && typeof navigator !== "undefined" && navigator.sendBeacon) {
+          navigator.sendBeacon(
+            "/api/voice-close",
+            new Blob([payload], { type: "application/json" }),
+          );
+        } else {
+          void fetch("/api/voice-close", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: payload,
+            keepalive: true,
+          }).catch(() => {});
+        }
+      }
+
+      memoryRef.current.reset();
+      obsRef.current = null;
+      setStatus("idle");
+    },
+    [flushPlaybackBuffer],
+  );
+
+  const playPcmChunk = useCallback((pcmBase64: string, sampleRate: number) => {
+    const ctx = audioCtxRef.current;
+    if (!ctx || ctx.state === "closed") return;
+
+    obsRef.current?.markFirstAudioReceived();
+
+    if (!gainNodeRef.current) {
+      const gain = ctx.createGain();
+      gain.gain.value = 1;
+      gain.connect(ctx.destination);
+      gainNodeRef.current = gain;
+    }
+
+    const float32 = pcm16Base64ToFloat32(pcmBase64);
+    const buffer = ctx.createBuffer(1, float32.length, sampleRate);
+    buffer.copyToChannel(float32, 0);
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(gainNodeRef.current);
+
+    const startAt = Math.max(ctx.currentTime + 0.01, nextPlayTimeRef.current);
+    nextPlayTimeRef.current = startAt + buffer.duration;
+
+    activeSourcesRef.current.add(src);
+    isAgentSpeakingRef.current = true;
+    setIsAgentSpeaking(true);
+    bargeInRef.current?.setAgentSpeaking(true);
+    watchdogRef.current?.setAgentSpeaking(true);
+
+    src.onended = () => {
+      activeSourcesRef.current.delete(src);
+      if (activeSourcesRef.current.size === 0) {
+        isAgentSpeakingRef.current = false;
+        setIsAgentSpeaking(false);
+        bargeInRef.current?.setAgentSpeaking(false);
+        watchdogRef.current?.setAgentSpeaking(false);
+        if (pendingContextUpdateRef.current && transportRef.current) {
+          transportRef.current.sendContextUpdate(pendingContextUpdateRef.current);
+          pendingContextUpdateRef.current = null;
+        }
+      }
+    };
+
+    src.start(startAt);
+  }, []);
+
+  const handleToolCall = useCallback(
+    async (call: VoiceToolCall) => {
+      if (CLIENT_TOOLS.has(call.name)) {
+        const result = executeClientTool(call, { navigate: opts.navigate });
+        if (result.ok && call.name === "fill_form_field") {
+          const fn = String(call.args.fieldName || "");
+          const val = String((result.data as { value?: string })?.value || "");
+          if (fn && val) memoryRef.current.setEntity(fn, val);
+        }
+        transportRef.current?.sendToolResult(result);
+        return;
+      }
+
+      if (!backendRunnerRef.current) return;
+      watchdogRef.current?.setToolBusy(true);
+      try {
+        const result = await backendRunnerRef.current.execute(call);
+        if (result.error === "ABORTED_BY_BARGE_IN") {
+          obsRef.current?.increment("staleToolDiscards");
+          return;
+        }
+        transportRef.current?.sendToolResult(result);
+      } finally {
+        watchdogRef.current?.setToolBusy(false);
+      }
+    },
+    [opts.navigate],
+  );
+
+  /**
+   * Must be called directly inside a user click/tap handler so iOS Safari
+   * and mobile browsers unlock AudioContext synchronously before async fetch.
+   */
+  const startSession = useCallback(async () => {
+    if (typeof window === "undefined") return;
+    setErrorMessage(null);
+    setStatus("unlocking");
+
+    const ctx = unlockAudioContextSync(audioCtxRef.current);
+    audioCtxRef.current = ctx;
+
+    const tabLock = createSingleTabLock(() => {
+      void stopSession("user_hangup");
+    });
+    tabLock.claim();
+    tabLockRef.current = tabLock;
+
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setStatus("text_fallback");
+        return;
+      }
+
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+            sampleRate: VOICE_CONFIG.INPUT_SAMPLE_RATE,
+          },
+        });
+      } catch {
+        setStatus("text_fallback");
+        return;
+      }
+      micStreamRef.current = stream;
+
+      const audioTrack = stream.getAudioTracks()[0];
+      if (audioTrack) {
+        audioTrack.onmute = () => {
+          watchdogRef.current?.setOsPaused(true);
+          setStatus("paused_os_interrupt");
+        };
+      }
+      if (ctx) {
+        ctx.onstatechange = () => {
+          if (ctx.state === "suspended" && sessionMetaRef.current) {
+            watchdogRef.current?.setOsPaused(true);
+            setStatus("paused_os_interrupt");
+          }
+        };
+      }
+
+      setStatus("connecting");
+      const locale = detectVoiceLocale();
+      const handshakeResp = await fetch("/api/voice-session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          locale,
+          activePage: opts.getActivePageSnapshot(),
+          deviceType: /Mobi|Android|iPhone/i.test(navigator.userAgent) ? "mobile" : "desktop",
+        }),
+      });
+
+      if (!handshakeResp.ok) {
+        const errBody = (await handshakeResp.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errBody.error || `Handshake failed (${handshakeResp.status})`);
+      }
+
+      const handshake = (await handshakeResp.json()) as VoiceSessionHandshakeResponse;
+      sessionMetaRef.current = {
+        sessionId: handshake.sessionId,
+        closeToken: handshake.closeToken,
+        startedAt: Date.now(),
+      };
+      obsRef.current = new VoiceObservabilityTracker(handshake.sessionId);
+
+      backendRunnerRef.current = new BackendToolRunner({
+        getSessionAuth: () =>
+          sessionMetaRef.current
+            ? {
+                sessionId: sessionMetaRef.current.sessionId,
+                closeToken: sessionMetaRef.current.closeToken,
+              }
+            : null,
+        sendStateEvent: (ev) => transportRef.current?.sendStateEvent(ev),
+        onPendingSubmissionToast: (toast) => {
+          setPendingToast({
+            summary: toast.summary,
+            cancel: () => {
+              toast.cancel();
+              setPendingToast(null);
+            },
+          });
+        },
+      });
+
+      const watchdog = new SilenceWatchdog({
+        onNudge: (nudgeNumber) => {
+          obsRef.current?.increment("nudgeCount");
+          transportRef.current?.sendStateEvent({
+            type: "silence_nudge",
+            payload: {
+              nudgeNumber,
+              activePage: opts.getActivePageSnapshot().path,
+            },
+          });
+        },
+        onMaxNudgesReached: () => {
+          void stopSession("watchdog_cap");
+        },
+      });
+      watchdogRef.current = watchdog;
+
+      const bargeIn = new BargeInController({
+        onDuckStart: (gainVal) => {
+          if (gainNodeRef.current) gainNodeRef.current.gain.value = gainVal;
+        },
+        onDuckEnd: () => {
+          if (gainNodeRef.current) gainNodeRef.current.gain.value = 1;
+        },
+        onBargeInCommit: (audioEndMs) => {
+          obsRef.current?.increment("bargeInCount");
+          backendRunnerRef.current?.abortTurn(turnIdRef.current);
+          flushPlaybackBuffer();
+          if (gainNodeRef.current) gainNodeRef.current.gain.value = 1;
+          turnIdRef.current = `turn-${Date.now()}`;
+          transportRef.current?.sendCancel(audioEndMs);
+        },
+      });
+      bargeInRef.current = bargeIn;
+
+      const manager = new VoiceTransportManager({
+        sessionId: handshake.sessionId,
+        closeToken: handshake.closeToken,
+        ephemeralToken: handshake.ephemeralToken,
+        wsUrl: handshake.wsUrl,
+        model: handshake.model,
+        systemInstruction: opts.systemInstruction,
+        rolloverAt: handshake.rolloverAt,
+        getRolloverPayload: () => ({
+          rollingSummary: memoryRef.current.getRollingSummary(),
+          kvEntities: memoryRef.current.getEntities(),
+          activePage: opts.getActivePageSnapshot(),
+        }),
+        isTurnIdle: () => !isAgentSpeakingRef.current,
+        callbacks: {
+          onStatusChange: (nextStatus) => {
+            if (nextStatus === "reconnecting") obsRef.current?.increment("reconnectCount");
+            setStatus(nextStatus);
+          },
+          onAudioOutput: (pcmBase64, sampleRate) => playPcmChunk(pcmBase64, sampleRate),
+          onInterrupted: () => flushPlaybackBuffer(),
+          onTranscriptDelta: (role, text, isFinal) => {
+            setTranscriptPreview(text);
+            if (isFinal) memoryRef.current.addTurn(role, text);
+          },
+          onToolCall: (call) => {
+            void handleToolCall(call);
+          },
+          onError: (err) => setErrorMessage(err.message),
+        },
+      });
+      transportRef.current = manager;
+      await manager.start();
+      watchdog.start();
+
+      const greetingText = getGreetingText(locale);
+      manager.injectTurnZeroGreeting(greetingText);
+      memoryRef.current.addTurn("assistant", greetingText);
+
+      if (ctx) {
+        const source = ctx.createMediaStreamSource(stream);
+        const processor = ctx.createScriptProcessor(2048, 1, 1);
+        const muteGain = ctx.createGain();
+        muteGain.gain.value = 0;
+
+        processor.onaudioprocess = (ev) => {
+          const inputData = ev.inputBuffer.getChannelData(0);
+          const { base64, rms } = downsampleAndEncodePcm16(
+            inputData,
+            ctx.sampleRate,
+            VOICE_CONFIG.INPUT_SAMPLE_RATE,
+          );
+          const speaking = bargeIn.processMicEnergy(rms);
+          watchdog.setUserSpeaking(speaking);
+          if (speaking) obsRef.current?.markUserTurnEnd();
+          manager.sendAudio(base64, turnIdRef.current);
+        };
+        source.connect(processor);
+        processor.connect(muteGain);
+        muteGain.connect(ctx.destination);
+        processorRef.current = processor;
+      }
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to start voice session");
+      setStatus("error");
+      await stopSession("error");
+    }
+  }, [flushPlaybackBuffer, handleToolCall, opts, playPcmChunk, stopSession]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const onVisibilityChange = () => {
+      if (!sessionMetaRef.current) return;
+      if (document.visibilityState === "hidden") {
+        visibilityTimerRef.current = setTimeout(() => {
+          void stopSession("visibility_timeout", true);
+        }, VOICE_CONFIG.VISIBILITY_GRACE_MS);
+      } else if (visibilityTimerRef.current) {
+        clearTimeout(visibilityTimerRef.current);
+        visibilityTimerRef.current = null;
+      }
+    };
+
+    const onPageHide = () => {
+      if (sessionMetaRef.current) {
+        void stopSession("pagehide", true);
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onPageHide);
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("beforeunload", onPageHide);
+    };
+  }, [stopSession]);
+
+  const notifyRouteChange = useCallback((snapshot: PageContextSnapshot) => {
+    if (!transportRef.current) return;
+    if (!isAgentSpeakingRef.current) {
+      transportRef.current.sendContextUpdate(snapshot);
+    } else {
+      pendingContextUpdateRef.current = snapshot;
+    }
+  }, []);
+
+  return {
+    status,
+    isAgentSpeaking,
+    transcriptPreview,
+    errorMessage,
+    pendingToast,
+    startSession,
+    stopSession,
+    notifyRouteChange,
+    resumeFromOsInterrupt: () => {
+      void audioCtxRef.current?.resume();
+      watchdogRef.current?.setOsPaused(false);
+      setStatus("connected");
+    },
+  };
+}

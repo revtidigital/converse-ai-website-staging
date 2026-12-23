@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -75,6 +76,28 @@ const ContactUs = () => {
 
   useEffect(() => {
     trackFormView("contact_page_form", { form_location: "contact_page" });
+  }, []);
+
+  const formDataRef = useRef(formData);
+  formDataRef.current = formData;
+
+  useEffect(() => {
+    return voiceFormRegistry.register({
+      formId: "contact-us-form",
+      getFields: () => [
+        { name: "name", label: "Full Name", type: "text", required: true, currentValue: formDataRef.current.name },
+        { name: "email", label: "Email Address", type: "email", required: true, currentValue: formDataRef.current.email },
+        { name: "phone", label: "Phone Number", type: "tel", currentValue: formDataRef.current.phone },
+        { name: "subject", label: "Subject", type: "text", currentValue: formDataRef.current.subject },
+        { name: "message", label: "Message", type: "textarea", required: true, currentValue: formDataRef.current.message },
+      ],
+      setFieldValue: (fieldName, value) => {
+        setFormData((prev) => ({
+          ...prev,
+          [fieldName]: value,
+        }));
+      },
+    });
   }, []);
 
   const handleFormStart = () => {

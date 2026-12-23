@@ -1,0 +1,312 @@
+import type {
+  PageContextSnapshot,
+  VoiceStateEvent,
+  VoiceToolResult,
+  VoiceTransportAdapter,
+  VoiceTransportCallbacks,
+} from "./types";
+
+/**
+ * Gemini Multimodal Live API WebSocket adapter.
+ * Native audio-in (16kHz PCM16) -> native audio-out (24kHz PCM16).
+ * SSR-safe: WebSocket is only opened inside connect() on the client.
+ */
+export class GeminiLiveAdapter implements VoiceTransportAdapter {
+  public readonly mode = "websocket" as const;
+  private ws: WebSocket | null = null;
+  private callbacks: VoiceTransportCallbacks | null = null;
+  private setupComplete = false;
+
+  async connect(params: {
+    ephemeralToken: string;
+    wsUrl: string;
+    model: string;
+    systemInstruction: string;
+    callbacks: VoiceTransportCallbacks;
+  }): Promise<void> {
+    if (typeof window === "undefined") {
+      throw new Error("GeminiLiveAdapter.connect() can only run in the browser.");
+    }
+
+    this.callbacks = params.callbacks;
+    this.callbacks.onStatusChange("connecting");
+
+    await new Promise<void>((resolve, reject) => {
+      const ws = new WebSocket(params.wsUrl);
+      this.ws = ws;
+      let settled = false;
+
+      ws.onopen = () => {
+        const setupMsg = {
+          setup: {
+            model: params.model,
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: "Aoede",
+                  },
+                },
+              },
+            },
+            systemInstruction: {
+              parts: [{ text: params.systemInstruction }],
+            },
+            inputAudioTranscription: {},
+            outputAudioTranscription: {},
+          },
+        };
+        ws.send(JSON.stringify(setupMsg));
+      };
+
+      ws.onmessage = async (event: MessageEvent) => {
+        try {
+          const rawText =
+            typeof event.data === "string"
+              ? event.data
+              : await (event.data as Blob).text();
+          const msg = JSON.parse(rawText) as Record<string, unknown>;
+
+          if ("setupComplete" in msg) {
+            this.setupComplete = true;
+            this.callbacks?.onStatusChange("connected");
+            if (!settled) {
+              settled = true;
+              resolve();
+            }
+            return;
+          }
+
+          this.handleServerMessage(msg);
+        } catch (err) {
+          this.callbacks?.onError?.(
+            err instanceof Error ? err : new Error("Failed to parse Gemini Live message"),
+          );
+        }
+      };
+
+      ws.onerror = () => {
+        const err = new Error("Gemini Live WebSocket connection error");
+        this.callbacks?.onError?.(err);
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
+      };
+
+      ws.onclose = () => {
+        this.setupComplete = false;
+        this.callbacks?.onStatusChange("closed");
+        if (!settled) {
+          settled = true;
+          reject(new Error("Gemini Live WebSocket closed before setupComplete"));
+        }
+      };
+    });
+  }
+
+  private handleServerMessage(msg: Record<string, unknown>): void {
+    const serverContent = msg.serverContent as
+      | {
+          interrupted?: boolean;
+          turnComplete?: boolean;
+          inputTranscription?: { text?: string };
+          outputTranscription?: { text?: string };
+          modelTurn?: {
+            parts?: Array<{
+              text?: string;
+              inlineData?: { mimeType?: string; data?: string };
+            }>;
+          };
+        }
+      | undefined;
+
+    if (serverContent) {
+      if (serverContent.interrupted) {
+        this.callbacks?.onInterrupted?.();
+      }
+
+      if (serverContent.inputTranscription?.text) {
+        this.callbacks?.onTranscriptDelta?.(
+          "user",
+          serverContent.inputTranscription.text,
+          Boolean(serverContent.turnComplete),
+        );
+      }
+
+      if (serverContent.outputTranscription?.text) {
+        this.callbacks?.onTranscriptDelta?.(
+          "assistant",
+          serverContent.outputTranscription.text,
+          Boolean(serverContent.turnComplete),
+        );
+      }
+
+      const parts = serverContent.modelTurn?.parts || [];
+      for (const part of parts) {
+        if (part.inlineData?.data && part.inlineData.mimeType?.startsWith("audio/pcm")) {
+          this.callbacks?.onAudioOutput(part.inlineData.data, 24000);
+        }
+      }
+
+      if (serverContent.turnComplete) {
+        this.callbacks?.onTurnComplete?.();
+      }
+    }
+
+    const toolCall = msg.toolCall as
+      | {
+          functionCalls?: Array<{
+            id?: string;
+            name?: string;
+            args?: Record<string, unknown>;
+          }>;
+        }
+      | undefined;
+
+    if (toolCall?.functionCalls) {
+      for (const fc of toolCall.functionCalls) {
+        if (fc.name) {
+          this.callbacks?.onToolCall?.({
+            callId: fc.id || `${Date.now()}`,
+            turnId: `turn-${Date.now()}`,
+            name: fc.name,
+            args: fc.args || {},
+          });
+        }
+      }
+    }
+  }
+
+  sendAudio(pcm16Base64: string): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
+    this.ws.send(
+      JSON.stringify({
+        realtimeInput: {
+          mediaChunks: [
+            {
+              mimeType: "audio/pcm;rate=16000",
+              data: pcm16Base64,
+            },
+          ],
+        },
+      }),
+    );
+  }
+
+  sendCancel(audioEndMs?: number): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
+    this.ws.send(
+      JSON.stringify({
+        clientContent: {
+          turns: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `[SYSTEM_BARGE_IN_SYNC] User interrupted playback${
+                    audioEndMs !== undefined ? ` at ~${Math.round(audioEndMs)}ms` : ""
+                  }. Stop previous response and listen to the user.`,
+                },
+              ],
+            },
+          ],
+          turnComplete: false,
+        },
+      }),
+    );
+  }
+
+  sendContextUpdate(snapshot: PageContextSnapshot): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
+    this.ws.send(
+      JSON.stringify({
+        clientContent: {
+          turns: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `[CONTEXT_UPDATE] Active Page: ${snapshot.path} (${snapshot.title}). Summary: ${snapshot.summary}. Form fields: ${JSON.stringify(
+                    snapshot.formFields || [],
+                  )}`,
+                },
+              ],
+            },
+          ],
+          turnComplete: false,
+        },
+      }),
+    );
+  }
+
+  sendStateEvent(event: VoiceStateEvent): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
+    this.ws.send(
+      JSON.stringify({
+        clientContent: {
+          turns: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: `[STATE_EVENT:${event.type}] ${JSON.stringify(event.payload || {})}`,
+                },
+              ],
+            },
+          ],
+          turnComplete: event.type === "silence_nudge",
+        },
+      }),
+    );
+  }
+
+  sendToolResult(result: VoiceToolResult): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
+    this.ws.send(
+      JSON.stringify({
+        toolResponse: {
+          functionResponses: [
+            {
+              id: result.callId,
+              name: result.callId,
+              response: result.ok
+                ? { result: result.data }
+                : { error: result.error || "Tool execution failed" },
+            },
+          ],
+        },
+      }),
+    );
+  }
+
+  injectTurnZeroGreeting(text: string): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
+    this.ws.send(
+      JSON.stringify({
+        clientContent: {
+          turns: [
+            {
+              role: "model",
+              parts: [{ text }],
+            },
+          ],
+          turnComplete: true,
+        },
+      }),
+    );
+  }
+
+  async close(): Promise<void> {
+    this.setupComplete = false;
+    if (this.ws) {
+      try {
+        this.ws.close(1000, "Session closed");
+      } catch {
+        // Ignore close errors
+      }
+      this.ws = null;
+    }
+  }
+}

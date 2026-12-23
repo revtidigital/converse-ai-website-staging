@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, useSearchParams } from "react-router-dom";
+import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -81,6 +82,28 @@ const BookDemo = () => {
 
   useEffect(() => {
     trackFormView("book_demo_page_form", { form_location: "book_demo_page" });
+  }, []);
+
+  const formDataRef = useRef(formData);
+  formDataRef.current = formData;
+
+  useEffect(() => {
+    return voiceFormRegistry.register({
+      formId: "book-demo-form",
+      getFields: () => [
+        { name: "name", label: "Full Name", type: "text", required: true, currentValue: formDataRef.current.name },
+        { name: "email", label: "Work Email", type: "email", required: true, currentValue: formDataRef.current.email },
+        { name: "phone", label: "Phone Number", type: "tel", required: true, currentValue: formDataRef.current.phone },
+        { name: "product", label: "Service of Interest", type: "select", currentValue: formDataRef.current.product },
+        { name: "message", label: "Project Notes", type: "textarea", currentValue: formDataRef.current.message },
+      ],
+      setFieldValue: (fieldName, value) => {
+        setFormData((prev) => ({
+          ...prev,
+          [fieldName]: value,
+        }));
+      },
+    });
   }, []);
 
   const handleFormStart = () => {

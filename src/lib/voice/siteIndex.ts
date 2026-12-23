@@ -1,0 +1,167 @@
+import type { FormFieldSchema, PageContextSnapshot } from "./types";
+
+interface RouteMeta {
+  title: string;
+  summary: string;
+  formId?: string;
+  formFields?: FormFieldSchema[];
+}
+
+const BOOK_DEMO_FIELDS: FormFieldSchema[] = [
+  { name: "name", label: "Full Name", type: "text", required: true },
+  { name: "email", label: "Work Email", type: "email", required: true },
+  { name: "phone", label: "Phone Number", type: "tel", required: true },
+  {
+    name: "product",
+    label: "Service of Interest",
+    type: "select",
+    required: false,
+    options: [
+      "ai-voice-agents",
+      "whatsapp-ai-chatbot",
+      "conversational-ai-chatbot",
+      "services",
+    ],
+  },
+  { name: "message", label: "Project Notes", type: "textarea", required: false },
+];
+
+const CONTACT_FIELDS: FormFieldSchema[] = [
+  { name: "name", label: "Full Name", type: "text", required: true },
+  { name: "email", label: "Email Address", type: "email", required: true },
+  { name: "phone", label: "Phone Number", type: "tel", required: false },
+  { name: "subject", label: "Subject", type: "text", required: false },
+  { name: "message", label: "Message", type: "textarea", required: true },
+];
+
+const ROUTE_META_MAP: Record<string, RouteMeta> = {
+  "/": {
+    title: "Converse AI — Home",
+    summary:
+      "Enterprise AI Voice Agents, WhatsApp AI Chatbots, OmniChannel Support, and Agentic Automation platform.",
+  },
+  "/about-us": {
+    title: "About Converse AI",
+    summary: "Company mission, leadership, and AI engineering capabilities.",
+  },
+  "/services": {
+    title: "AI Services Overview",
+    summary:
+      "Full suite: AI Voice Agents, Agentic Automation, AI Integration, Custom AI Agents, Knowledge Intelligence, Sales AI, and AI Strategy Audit.",
+  },
+  "/services/ai-voice-agents": {
+    title: "AI Voice Agents",
+    summary:
+      "24/7 multilingual inbound/outbound voice agents (Hindi, Hinglish, English) for support, qualification, and appointment booking.",
+  },
+  "/services/agentic-automation": {
+    title: "Agentic Automation",
+    summary: "End-to-end workflow automation across CRM, ERP, email, and ticketing systems.",
+  },
+  "/services/ai-integration": {
+    title: "AI Integration",
+    summary: "Integrating LLMs, RAG, and voice/chat agents into existing enterprise stacks.",
+  },
+  "/services/custom-ai-agents": {
+    title: "Custom AI Agents",
+    summary: "Bespoke domain-trained autonomous agents built for specific business processes.",
+  },
+  "/services/knowledge-intelligence": {
+    title: "Knowledge Intelligence",
+    summary: "Enterprise RAG, semantic search, and internal knowledge copilots.",
+  },
+  "/services/sales-ai": {
+    title: "Sales AI",
+    summary: "AI SDRs, lead qualification, follow-ups, and pipeline acceleration.",
+  },
+  "/services/ai-strategy-audit": {
+    title: "AI Strategy Audit",
+    summary: "ROI-focused AI readiness assessment and automation roadmap.",
+  },
+  "/chatbot": {
+    title: "AI Chatbot",
+    summary: "Website AI chatbot with lead capture, RAG answers, and human handoff.",
+  },
+  "/live-chat": {
+    title: "Live Chat",
+    summary: "Real-time agent inbox, live visitor monitoring, and team collaboration.",
+  },
+  "/omni-channel": {
+    title: "OmniChannel Inbox",
+    summary: "Unified inbox across WhatsApp, Web Chat, Email, and Voice.",
+  },
+  "/whatsapp-ai-chatbot": {
+    title: "WhatsApp AI Chatbot",
+    summary: "Official WhatsApp Business API AI bot for support, catalogs, and bookings.",
+  },
+  "/whatsapp-shop": {
+    title: "WhatsApp Shop",
+    summary: "Conversational commerce and in-chat product checkout on WhatsApp.",
+  },
+  "/whatsapp-marketing": {
+    title: "WhatsApp Marketing",
+    summary: "Segmented broadcasts, drip campaigns, and click-to-WhatsApp automation.",
+  },
+  "/pricing": {
+    title: "Pricing",
+    summary: "Transparent plans for SMBs and custom enterprise deployments.",
+  },
+  "/case-studies": {
+    title: "Case Studies",
+    summary: "Verified client ROI stories across healthcare, real estate, e-commerce, and SaaS.",
+  },
+  "/book-demo": {
+    title: "Book a Free Demo",
+    summary: "Schedule a live personalized demo of Converse AI.",
+    formId: "book-demo-form",
+    formFields: BOOK_DEMO_FIELDS,
+  },
+  "/contact-us": {
+    title: "Contact Us",
+    summary: "Reach out to the Converse AI team for sales or support inquiries.",
+    formId: "contact-us-form",
+    formFields: CONTACT_FIELDS,
+  },
+  "/solutions/ai-for-smb": {
+    title: "AI for SMBs",
+    summary: "Turnkey AI voice and chat automation tailored for growing businesses.",
+  },
+};
+
+/**
+ * Compact Header-to-Footer index injected once at session start (low token cost).
+ */
+export function buildCompactSiteIndex(): string {
+  return Object.entries(ROUTE_META_MAP)
+    .map(([path, meta]) => `${path}: ${meta.title} — ${meta.summary}`)
+    .join("\n");
+}
+
+/**
+ * Returns a lightweight snapshot for the currently active route (0ms local context).
+ * SSR-safe: takes explicit path instead of reading window directly.
+ */
+export function getPageContextSnapshot(
+  pathname: string,
+  liveFormFields?: FormFieldSchema[],
+): PageContextSnapshot {
+  const normalized = pathname === "/" ? "/" : pathname.replace(/\/+$/, "");
+  const meta = ROUTE_META_MAP[normalized];
+
+  if (!meta) {
+    return {
+      path: normalized,
+      title: "Converse AI",
+      summary: "Converse AI website page.",
+      formFields: liveFormFields,
+    };
+  }
+
+  return {
+    path: normalized,
+    title: meta.title,
+    summary: meta.summary,
+    formId: meta.formId,
+    formFields: liveFormFields ?? meta.formFields,
+  };
+}

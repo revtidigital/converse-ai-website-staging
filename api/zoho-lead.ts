@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { checkAndClaimIdempotencyKey } from "../server/voiceStore";
 
 const ZOHO_CLIENT_ID     = process.env.ZOHO_CLIENT_ID     || "1000.7R2UOJIZTS2UDP81TCPR60A3M90YQC";
 const ZOHO_CLIENT_SECRET = process.env.ZOHO_CLIENT_SECRET || "69f919727cfcaadbb9e7824920079501dbfc2ca09f";
@@ -1806,7 +1807,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       referrer      = "",
       landing_page  = "",
       page_url      = "",
+      idempotencyKey = "",
     } = body;
+
+    if (typeof idempotencyKey === "string" && idempotencyKey.trim()) {
+      const { deduplicated, result } = await checkAndClaimIdempotencyKey(
+        `zoho:${idempotencyKey.trim()}`,
+        async () => ({ claimed: true }),
+      );
+      if (deduplicated) {
+        return res.status(200).json({ status: "deduplicated", ok: true, result });
+      }
+    }
 
     if (!ZOHO_REFRESH_TOKEN) {
       console.warn("Zoho CRM is pending refresh token configuration.");

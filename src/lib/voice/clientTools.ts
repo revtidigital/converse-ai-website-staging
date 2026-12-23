@@ -1,0 +1,148 @@
+import { z } from "zod";
+import { VOICE_CONFIG } from "./config";
+import { voiceFormRegistry } from "./formRegistry";
+import {
+  formatPhoneChunkedReadback,
+  normalizeIndianBudget,
+  normalizeSpokenEmail,
+  normalizeSpokenPhone,
+} from "./normalizer";
+import type { VoiceToolCall, VoiceToolResult } from "./types";
+
+const EmailSchema = z.string().email("Invalid email format");
+const PhoneSchema = z
+  .string()
+  .regex(/^\+?\d{10,15}$/, "Phone number must have 10 to 15 digits");
+const NonEmptyTextSchema = z.string().trim().min(1, "Value cannot be empty");
+
+export interface ClientToolContext {
+  navigate: (path: string) => void;
+}
+
+function highlightDomField(fieldNameOrSelector: string): void {
+  if (typeof document === "undefined") return;
+  const el =
+    document.querySelector(`[name="${fieldNameOrSelector}"]`) ||
+    document.getElementById(fieldNameOrSelector) ||
+    document.querySelector(fieldNameOrSelector);
+
+  if (el instanceof HTMLElement) {
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    el.classList.add("ring-2", "ring-primary", "ring-offset-2");
+    setTimeout(() => {
+      el.classList.remove("ring-2", "ring-primary", "ring-offset-2");
+    }, 2200);
+  }
+}
+
+export function executeClientTool(
+  call: VoiceToolCall,
+  ctx: ClientToolContext,
+): VoiceToolResult {
+  const { callId, turnId, name, args } = call;
+
+  if (name === "navigate_to") {
+    const path = typeof args.path === "string" ? args.path.trim() : "";
+    if (!path.startsWith("/")) {
+      return { callId, turnId, ok: false, error: "Invalid route path" };
+    }
+    ctx.navigate(path);
+    return { callId, turnId, ok: true, data: { navigatedTo: path } };
+  }
+
+  if (name === "highlight_element") {
+    const target = typeof args.target === "string" ? args.target.trim() : "";
+    if (!target) {
+      return { callId, turnId, ok: false, error: "Target selector or field name required" };
+    }
+    highlightDomField(target);
+    return { callId, turnId, ok: true, data: { highlighted: target } };
+  }
+
+  if (name === "fill_form_field") {
+    const fieldName = typeof args.fieldName === "string" ? args.fieldName.trim() : "";
+    const rawValue = typeof args.value === "string" ? args.value : String(args.value ?? "");
+    const confirmedOverwrite = args.confirmedOverwrite === true;
+
+    if (!fieldName) {
+      return { callId, turnId, ok: false, error: "fieldName is required" };
+    }
+
+    if (voiceFormRegistry.isManualLocked(fieldName) && !confirmedOverwrite) {
+      return {
+        callId,
+        turnId,
+        ok: false,
+        error: `Field '${fieldName}' was manually edited by the user. Ask the user for confirmation before overwriting.`,
+      };
+    }
+
+    const fields = voiceFormRegistry.getFieldsSnapshot();
+    const schema = fields?.find((f) => f.name === fieldName);
+    const fieldType = schema?.type || "text";
+
+    let normalized = rawValue.trim();
+    let validationError: string | null = null;
+
+    if (fieldType === "email" || fieldName.toLowerCase().includes("email")) {
+      normalized = normalizeSpokenEmail(rawValue);
+      const res = EmailSchema.safeParse(normalized);
+      if (!res.success) validationError = res.error.errors[0]?.message || "Invalid email";
+    } else if (fieldType === "tel" || fieldName.toLowerCase().includes("phone")) {
+      normalized = normalizeSpokenPhone(rawValue);
+      const res = PhoneSchema.safeParse(normalized);
+      if (!res.success) validationError = res.error.errors[0]?.message || "Invalid phone";
+    } else if (fieldName.toLowerCase().includes("budget")) {
+      normalized = normalizeIndianBudget(rawValue);
+    } else {
+      const res = NonEmptyTextSchema.safeParse(normalized);
+      if (!res.success) validationError = res.error.errors[0]?.message || "Empty value";
+    }
+
+    if (validationError) {
+      const retries = voiceFormRegistry.incrementVoiceRetry(fieldName);
+      if (retries > VOICE_CONFIG.MAX_VOICE_FIELD_RETRIES) {
+        highlightDomField(fieldName);
+        return {
+          callId,
+          turnId,
+          ok: false,
+          error: `MAX_RETRIES_REACHED for '${fieldName}'. Politely ask the user to type it directly in the highlighted field.`,
+        };
+      }
+      return {
+        callId,
+        turnId,
+        ok: false,
+        error: `Validation failed for '${fieldName}' (${validationError}). Politely ask the user to clarify.`,
+      };
+    }
+
+    const applied = voiceFormRegistry.applyFieldValue(fieldName, normalized);
+    if (!applied) {
+      return {
+        callId,
+        turnId,
+        ok: false,
+        error: "No active form on the current page. Navigate to /book-demo or /contact-us first.",
+      };
+    }
+
+    highlightDomField(fieldName);
+    return {
+      callId,
+      turnId,
+      ok: true,
+      data: {
+        fieldName,
+        value: normalized,
+        readback:
+          fieldType === "tel" || fieldName.toLowerCase().includes("phone")
+            ? formatPhoneChunkedReadback(normalized)
+            : normalized,
+      },
+    };
+  }
+
+  return { callId, turnId, ok: false, error: `Unknown client tool: ${name}` };
+}
