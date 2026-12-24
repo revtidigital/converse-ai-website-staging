@@ -55,6 +55,19 @@ const FIELD_ALIASES: Record<string, string> = {
   notes: "message",
   "project notes": "message",
   requirements: "message",
+  company: "company",
+  "company name": "company",
+  role: "role",
+  industry: "industry",
+  teamsize: "teamSize",
+  "team size": "teamSize",
+  revenue: "revenue",
+  region: "region",
+  budget: "budget",
+  timeline: "timeline",
+  tools: "tools",
+  calltime: "callTime",
+  "preferred call time": "callTime",
 };
 
 function normalizeFieldName(raw: string): string {

@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import { ArrowRight, CheckCircle, Clock, ShieldCheck } from "lucide-react";
@@ -101,6 +102,70 @@ const AIAuditIntake = () => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+
+  const auditRef = useRef({
+    fullName,
+    email,
+    phone,
+    company,
+    role,
+    industry,
+    teamSize,
+    revenue,
+    region,
+    tools,
+    budget,
+    timeline,
+    notes,
+  });
+  auditRef.current = {
+    fullName,
+    email,
+    phone,
+    company,
+    role,
+    industry,
+    teamSize,
+    revenue,
+    region,
+    tools,
+    budget,
+    timeline,
+    notes,
+  };
+
+  useEffect(() => {
+    return voiceFormRegistry.register({
+      formId: "ai-audit-intake-form",
+      getFields: () => [
+        { name: "name", label: "Full Name", type: "text", required: true, currentValue: auditRef.current.fullName },
+        { name: "email", label: "Work Email", type: "email", required: true, currentValue: auditRef.current.email },
+        { name: "phone", label: "Phone Number", type: "tel", currentValue: auditRef.current.phone },
+        { name: "company", label: "Company Name", type: "text", required: true, currentValue: auditRef.current.company },
+        { name: "role", label: "Your Role", type: "text", currentValue: auditRef.current.role },
+        { name: "industry", label: "Industry", type: "select", options: industries, currentValue: auditRef.current.industry },
+        { name: "teamSize", label: "Team Size", type: "select", options: teamSizes, currentValue: auditRef.current.teamSize },
+        { name: "budget", label: "Budget Band", type: "select", options: budgetBands, currentValue: auditRef.current.budget },
+        { name: "timeline", label: "Timeline", type: "select", options: timelines, currentValue: auditRef.current.timeline },
+        { name: "message", label: "Additional Notes", type: "textarea", currentValue: auditRef.current.notes },
+      ],
+      setFieldValue: (fieldName, value) => {
+        if (fieldName === "name") setFullName(value);
+        else if (fieldName === "email") setEmail(value);
+        else if (fieldName === "phone") setPhone(value);
+        else if (fieldName === "company") setCompany(value);
+        else if (fieldName === "role") setRole(value);
+        else if (fieldName === "industry") setIndustry(value);
+        else if (fieldName === "teamSize") setTeamSize(value);
+        else if (fieldName === "revenue") setRevenue(value);
+        else if (fieldName === "region") setRegion(value);
+        else if (fieldName === "tools") setTools(value);
+        else if (fieldName === "budget") setBudget(value);
+        else if (fieldName === "timeline") setTimeline(value);
+        else if (fieldName === "message" || fieldName === "notes") setNotes(value);
+      },
+    });
+  }, []);
 
   useEffect(() => {
     trackFormView(FORM_ID, { form_location: FORM_LOC });

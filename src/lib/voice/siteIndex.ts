@@ -199,6 +199,25 @@ const ROUTE_META_MAP: Record<string, RouteMeta> = {
   "/solutions/ai-for-smb": {
     title: "AI for SMBs",
     summary: "Turnkey AI voice and chat automation tailored for growing businesses.",
+    formId: "smb-pdf-form",
+    formFields: [{ name: "email", label: "Work Email", type: "email", required: true }],
+  },
+  "/ai-audit-intake": {
+    title: "AI Readiness Audit Intake",
+    summary: "3-Week AI Strategy & Readiness Audit intake questionnaire.",
+    formId: "ai-audit-intake-form",
+    formFields: [
+      { name: "name", label: "Full Name", type: "text", required: true },
+      { name: "email", label: "Work Email", type: "email", required: true },
+      { name: "phone", label: "Phone Number", type: "tel", required: false },
+      { name: "company", label: "Company Name", type: "text", required: true },
+      { name: "role", label: "Your Role", type: "text", required: false },
+      { name: "industry", label: "Industry", type: "select", required: false },
+      { name: "teamSize", label: "Team Size", type: "select", required: false },
+      { name: "budget", label: "Budget Band", type: "select", required: false },
+      { name: "timeline", label: "Timeline", type: "select", required: false },
+      { name: "notes", label: "Notes", type: "textarea", required: false },
+    ],
   },
 };
 

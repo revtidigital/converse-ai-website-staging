@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import {
   Dialog,
   DialogContent,
@@ -82,6 +83,33 @@ export default function GetCallBackModal({
 
   const lastCapturedSignatureRef = useRef<string>("");
   const isSubmittedRef = useRef(false);
+  const modalRef = useRef({ fullName, phone, workEmail, companyName, interestedIn, callTime, message });
+  modalRef.current = { fullName, phone, workEmail, companyName, interestedIn, callTime, message };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    return voiceFormRegistry.register({
+      formId: "get-callback-modal-form",
+      getFields: () => [
+        { name: "name", label: "Full Name", type: "text", required: true, currentValue: modalRef.current.fullName },
+        { name: "phone", label: "Phone Number", type: "tel", required: true, currentValue: modalRef.current.phone },
+        { name: "email", label: "Work Email", type: "email", required: true, currentValue: modalRef.current.workEmail },
+        { name: "company", label: "Company Name", type: "text", currentValue: modalRef.current.companyName },
+        { name: "product", label: "Interested In", type: "select", currentValue: modalRef.current.interestedIn },
+        { name: "callTime", label: "Preferred Call Time", type: "select", currentValue: modalRef.current.callTime },
+        { name: "message", label: "Requirement", type: "textarea", currentValue: modalRef.current.message },
+      ],
+      setFieldValue: (fieldName, value) => {
+        if (fieldName === "name") setFullName(value);
+        else if (fieldName === "phone") setPhone(value);
+        else if (fieldName === "email") setWorkEmail(value);
+        else if (fieldName === "company") setCompanyName(value);
+        else if (fieldName === "product") setInterestedIn(value);
+        else if (fieldName === "callTime") setCallTime(value);
+        else if (fieldName === "message") setMessage(value);
+      },
+    });
+  }, [isOpen]);
 
   // Keep isSubmittedRef in sync
   useEffect(() => {

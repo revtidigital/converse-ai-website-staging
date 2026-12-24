@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import { Helmet } from "react-helmet-async";
 import { Link } from "react-router-dom";
 import { ArrowRight, CheckCircle, TrendingUp, Clock, DollarSign, Zap } from "lucide-react";
@@ -204,6 +205,20 @@ const AIForSMB = () => {
   const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const emailRef = useRef(email);
+  emailRef.current = email;
+
+  useEffect(() => {
+    return voiceFormRegistry.register({
+      formId: "smb-pdf-form",
+      getFields: () => [
+        { name: "email", label: "Work Email", type: "email", required: true, currentValue: emailRef.current },
+      ],
+      setFieldValue: (fieldName, value) => {
+        if (fieldName === "email") setEmail(value);
+      },
+    });
+  }, []);
   const [formSubmitted, setFormSubmitted] = useState(false);
   const capturePartialLead = usePartialLeadCapture("Partial Lead – SMB AI Diagnostic");
   const hasStartedPdfForm = useRef(false);
@@ -464,10 +479,14 @@ const AIForSMB = () => {
                           </label>
                           <Input
                             id="smb-email"
+                            name="email"
                             type="email"
                             placeholder="Work email"
                             value={email}
-                            onChange={(event) => setEmail(event.target.value)}
+                            onChange={(event) => {
+                              voiceFormRegistry.markManualEdit("email");
+                              setEmail(event.target.value);
+                            }}
                             onBlur={() => capturePartialLead(email, { product: "SMB AI Diagnostic" })}
                             maxLength={255}
                             aria-invalid={!!emailError}
