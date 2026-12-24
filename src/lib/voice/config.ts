@@ -16,9 +16,9 @@ export const VOICE_CONFIG = {
 
   // Barge-In & Speakerphone Self-Echo Guard
   BARGE_IN_MIN_SPEECH_MS: 240,
-  VAD_BASE_ENERGY_THRESHOLD: 0.015,
-  VAD_AGENT_SPEAKING_ENERGY_THRESHOLD: 0.045, // Higher threshold during playback to prevent self-echo
-  PLAYBACK_TAIL_GATE_MS: 130, // Ignore mic echo 130ms after agent finishes speaking
+  VAD_BASE_ENERGY_THRESHOLD: 0.025, // Ignore quiet room/fan hum
+  VAD_AGENT_SPEAKING_ENERGY_THRESHOLD: 0.048, // Higher threshold during playback to prevent self-echo
+  PLAYBACK_TAIL_GATE_MS: 250, // Ignore mic echo 250ms after agent finishes speaking
   DUCKING_DURATION_MS: 200, // Lower agent volume for 200ms before hard flush
   DUCKING_GAIN: 0.2,
 

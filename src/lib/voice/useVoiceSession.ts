@@ -140,12 +140,17 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const isPausedRef = useRef<boolean>(false);
   const activeBubbleRef = useRef<{ role: "user" | "assistant"; id: string } | null>(null);
   const lastUserSpeechAtRef = useRef<number>(0);
+  const consecutiveSpeechFramesRef = useRef<number>(0);
 
   const appendTranscript = useCallback(
     (role: "user" | "assistant", delta: string, isFinal: boolean) => {
       const clean = delta;
-      // Ignore stray punctuation-only ASR noise (e.g. "." or whitespace)
-      if (!clean.trim() || /^[.\s,!?]+$/.test(clean.trim())) {
+      // Ignore stray punctuation or non-EN/HI script ASR hallucinations (e.g. Hangul/CJK noise)
+      if (
+        !clean.trim() ||
+        /^[.\s,!?]+$/.test(clean.trim()) ||
+        /[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF]/.test(clean)
+      ) {
         if (isFinal) activeBubbleRef.current = null;
         return;
       }
@@ -527,24 +532,31 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
         const handleAudioFrame = (base64: string, rms: number) => {
           if (isPausedRef.current || bargeIn.shouldGateOutgoingAudio(rms)) {
+            consecutiveSpeechFramesRef.current = 0;
             setIsUserSpeaking(false);
             watchdog.setUserSpeaking(false);
             return;
           }
-          const speaking = bargeIn.processMicEnergy(rms);
+          const frameActive = bargeIn.processMicEnergy(rms);
+          if (frameActive) {
+            consecutiveSpeechFramesRef.current += 1;
+          } else {
+            consecutiveSpeechFramesRef.current = 0;
+          }
+
           const now = Date.now();
-          if (speaking) {
+          // Require >= 2 consecutive active frames to avoid single-frame click/breath triggers
+          const confirmedSpeech = consecutiveSpeechFramesRef.current >= 2;
+          if (confirmedSpeech) {
             lastUserSpeechAtRef.current = now;
           }
-          // Only stream audio while user is speaking or within 600ms hangover
-          // so ambient fan/room noise never triggers ghost ASR hallucinations.
-          const withinHangover = now - lastUserSpeechAtRef.current < 600;
-          setIsUserSpeaking(speaking);
-          watchdog.setUserSpeaking(speaking);
-          if (!speaking && !withinHangover) {
+          const withinHangover = now - lastUserSpeechAtRef.current < 550;
+          setIsUserSpeaking(confirmedSpeech);
+          watchdog.setUserSpeaking(confirmedSpeech);
+          if (!confirmedSpeech && !withinHangover) {
             return;
           }
-          if (speaking) obsRef.current?.markUserTurnEnd();
+          if (confirmedSpeech) obsRef.current?.markUserTurnEnd();
           manager.sendAudio(base64, turnIdRef.current);
         };
 
