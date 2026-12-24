@@ -114,7 +114,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!query.trim()) {
         return res.status(400).json({ error: "query is required" });
       }
-      const kb = searchVoiceKnowledgeBase({ query, pageHint, limit: 4 });
+      const kb = searchVoiceKnowledgeBase({ query, pageHint, limit: 8 });
       const contextText = kb.chunks
         .map((c) => `[${c.pagePath} - ${c.section}]: ${c.content}`)
         .join("\n");

@@ -154,6 +154,11 @@ const ROUTE_META_MAP: Record<string, RouteMeta> = {
     title: "Case Studies",
     summary: "Verified client ROI stories across healthcare, real estate, e-commerce, and SaaS.",
   },
+  "/blog": {
+    title: "Converse AI Blog",
+    summary:
+      "Official blog at https://blog.theconverseai.com featuring articles on agentic AI, WhatsApp automation, AI voice agents, and enterprise AI workflows.",
+  },
   "/book-demo": {
     title: "Book a Free Demo",
     summary: "Schedule a live personalized demo of Converse AI.",

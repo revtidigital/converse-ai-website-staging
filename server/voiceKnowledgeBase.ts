@@ -162,6 +162,35 @@ export const VOICE_KB_CHUNKS: KnowledgeChunk[] = [
       "Converse AI's office is located at F-21, Madhuban Colony, Barkat Nagar, Tonk Phatak, Jaipur, Rajasthan 302015, India. Phone: +91-9982323333 and +91-7023084065. Email: contact@theconverseai.com and himanshu@theconverseai.com. Business Hours: Monday to Saturday, 10:00 AM - 7:00 PM IST. Visitors can also book a free demo at /book-demo or ask the Voice Assistant to fill the form.",
   },
   {
+    id: "blog-overview",
+    pagePath: "/blog",
+    section: "Converse AI Blog",
+    keywords: ["blog", "articles", "posts", "read", "agentic ai", "whatsapp automation", "guides"],
+    content:
+      "Converse AI's official blog is hosted at https://blog.theconverseai.com (also accessible via /blog). It publishes in-depth articles and guides on agentic AI, WhatsApp automation, AI voice agents, and AI for mid-market teams.",
+  },
+  {
+    id: "positioning-compliance",
+    pagePath: "/",
+    section: "Positioning vs Platforms & Compliance",
+    keywords: [
+      "vapi",
+      "wati",
+      "sierra",
+      "decagon",
+      "compare",
+      "comparison",
+      "managed",
+      "gdpr",
+      "ccpa",
+      "dpdp",
+      "compliance",
+      "security",
+    ],
+    content:
+      "Unlike DIY software platforms (Vapi, Wati, Sierra, Decagon) where you build and run bots yourself, or dev agencies that hand over code, Converse AI delivers AI agents as a fully managed service (Scope, Build, Deploy, Run & Maintain) with fixed-fee, fixed-timeline delivery and client IP ownership. Converse AI is GDPR-compliant, CCPA-aligned, India DPDP compliant, Meta Tech Provider Partner verified, and never trains models on client data.",
+  },
+  {
     id: "smb-solutions",
     pagePath: "/solutions/ai-for-smb",
     section: "AI for SMBs",

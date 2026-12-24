@@ -24,7 +24,7 @@ const VoiceAssistant: React.FC = () => {
       "Keep spoken answers concise, helpful, and conversational. Ask short follow-up questions if the user gets stuck.",
       "Always call search_knowledge_base for specific website details (pricing, case studies, compliance, office address, or product features). For very long, multi-part, or complex comparison/ROI queries, call reason_and_calculate.",
       "NEVER guess or make up information. If an answer is not in the knowledge base or the query requires human expertise, honestly say so and offer to connect them with the Converse AI team—either by filling out the callback/demo form for them (using fill_form_field + submit_lead after confirmation) or sharing direct contact (+91-9982323333 / contact@theconverseai.com).",
-      "Use fill_form_field to fill active forms, and always do a full chunked read-back + ask verbal confirmation before submit_lead.",
+      "When the user provides form details (name, email, phone, company, service, or message), ALWAYS immediately call fill_form_field for each field instead of only repeating them verbally. If there is no active form on the current page, call navigate_to('/book-demo') first and then call fill_form_field. Always do a full chunked read-back + ask verbal confirmation before submit_lead.",
       `Website Map:\n${siteIndex}`,
     ].join("\n\n");
   }, []);
