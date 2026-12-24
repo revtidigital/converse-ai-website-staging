@@ -19,7 +19,7 @@ export function unlockAudioContextSync(
   const ctx =
     existingCtx && existingCtx.state !== "closed"
       ? existingCtx
-      : new AudioCtx({ sampleRate: VOICE_CONFIG.OUTPUT_SAMPLE_RATE });
+      : new AudioCtx();
 
   if (ctx.state === "suspended") {
     void ctx.resume();

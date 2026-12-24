@@ -267,6 +267,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const isAgentSpeakingRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
   const isStartingRef = useRef<boolean>(false);
+  const lastUiUserSpeakingRef = useRef<boolean>(false);
   const activeBubbleRef = useRef<{ role: "user" | "assistant"; id: string; text: string } | null>(
     null,
   );
@@ -833,8 +834,11 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
         const handleAudioFrame = (base64: string, rms: number) => {
           if (isPausedRef.current || bargeIn.shouldGateOutgoingAudio(rms)) {
-            setIsUserSpeaking(false);
-            watchdog.setUserSpeaking(false);
+            if (lastUiUserSpeakingRef.current) {
+              lastUiUserSpeakingRef.current = false;
+              setIsUserSpeaking(false);
+              watchdog.setUserSpeaking(false);
+            }
             return;
           }
           const frameActive = bargeIn.processMicEnergy(rms);
@@ -843,10 +847,13 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
             lastUserSpeechAtRef.current = now;
             obsRef.current?.markUserTurnEnd();
           }
-          setIsUserSpeaking(frameActive);
-          watchdog.setUserSpeaking(frameActive);
+          if (lastUiUserSpeakingRef.current !== frameActive) {
+            lastUiUserSpeakingRef.current = frameActive;
+            setIsUserSpeaking(frameActive);
+            watchdog.setUserSpeaking(frameActive);
+          }
           // Stream mic audio continuously when not echo-gated so Gemini Live's
-          // native VAD detects end-of-speech immediately without 450ms hangover lag.
+          // native VAD detects end-of-speech immediately without hangover lag.
           manager.sendAudio(base64, turnIdRef.current);
         };
 

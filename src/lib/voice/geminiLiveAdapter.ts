@@ -45,6 +45,9 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
             model: params.model,
             generationConfig: {
               responseModalities: ["AUDIO"],
+              thinkingConfig: {
+                thinkingBudget: 0,
+              },
               speechConfig: {
                 voiceConfig: {
                   prebuiltVoiceConfig: {
@@ -58,9 +61,9 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
             },
             realtimeInputConfig: {
               automaticActivityDetection: {
-                startOfSpeechSensitivity: "START_SENSITIVITY_LOW",
+                startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
                 endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
-                prefixPaddingMs: 80,
+                prefixPaddingMs: 100,
                 silenceDurationMs: 250,
               },
             },
