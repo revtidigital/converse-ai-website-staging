@@ -112,6 +112,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const [status, setStatus] = useState<VoiceConnectionStatus>("idle");
   const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
   const [isUserSpeaking, setIsUserSpeaking] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
   const [messages, setMessages] = useState<VoiceChatMessage[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingToast, setPendingToast] = useState<PendingToastState | null>(null);
@@ -136,6 +137,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const turnIdRef = useRef<string>("turn-0");
   const pendingContextUpdateRef = useRef<PageContextSnapshot | null>(null);
   const isAgentSpeakingRef = useRef<boolean>(false);
+  const isPausedRef = useRef<boolean>(false);
   const activeBubbleRef = useRef<{ role: "user" | "assistant"; id: string } | null>(null);
   const lastUserSpeechAtRef = useRef<number>(0);
 
@@ -221,6 +223,8 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       tabLockRef.current = null;
       setPendingToast(null);
       setIsUserSpeaking(false);
+      setIsPaused(false);
+      isPausedRef.current = false;
       activeBubbleRef.current = null;
 
       const meta = sessionMetaRef.current;
@@ -522,7 +526,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
         muteGain.gain.value = 0;
 
         const handleAudioFrame = (base64: string, rms: number) => {
-          if (bargeIn.shouldGateOutgoingAudio(rms)) {
+          if (isPausedRef.current || bargeIn.shouldGateOutgoingAudio(rms)) {
             setIsUserSpeaking(false);
             watchdog.setUserSpeaking(false);
             return;
@@ -629,18 +633,48 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
     }
   }, []);
 
+  const togglePause = useCallback(() => {
+    const next = !isPausedRef.current;
+    isPausedRef.current = next;
+    setIsPaused(next);
+    watchdogRef.current?.setOsPaused(next);
+    if (next) {
+      flushPlaybackBuffer();
+      setIsUserSpeaking(false);
+    }
+  }, [flushPlaybackBuffer]);
+
+  const sendTextMessage = useCallback(
+    (text: string): boolean => {
+      const clean = text.trim();
+      if (!clean || !transportRef.current || status !== "connected") return false;
+      appendTranscript("user", clean, true);
+      memoryRef.current.addTurn("user", clean);
+      watchdogRef.current?.recordUserActivity();
+      obsRef.current?.markUserTurnEnd();
+      transportRef.current.sendText(clean);
+      return true;
+    },
+    [appendTranscript, status],
+  );
+
   return {
     status,
     isAgentSpeaking,
     isUserSpeaking,
+    isPaused,
     messages,
     errorMessage,
     pendingToast,
     startSession,
     stopSession,
+    togglePause,
+    sendTextMessage,
     notifyRouteChange,
     resumeFromOsInterrupt: () => {
       void audioCtxRef.current?.resume();
+      isPausedRef.current = false;
+      setIsPaused(false);
       watchdogRef.current?.setOsPaused(false);
       setStatus("connected");
     },

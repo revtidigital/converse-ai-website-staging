@@ -150,6 +150,7 @@ export interface VoiceTransportAdapter {
     callbacks: VoiceTransportCallbacks;
   }): Promise<void>;
   sendAudio(pcm16Base64: string, turnId: string): void;
+  sendText(text: string): void;
   sendCancel(audioEndMs?: number): void;
   sendContextUpdate(snapshot: PageContextSnapshot): void;
   sendStateEvent(event: VoiceStateEvent): void;

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Mic, MicOff, PhoneOff, Play, Send, Sparkles, X } from "lucide-react";
+import { Mic, MicOff, Pause, PhoneOff, Play, Send, Sparkles, X } from "lucide-react";
 import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import { buildCompactSiteIndex, getPageContextSnapshot } from "@/lib/voice/siteIndex";
 import { useVoiceSession } from "@/lib/voice/useVoiceSession";
@@ -34,11 +34,14 @@ const VoiceAssistant: React.FC = () => {
     status,
     isAgentSpeaking,
     isUserSpeaking,
+    isPaused,
     messages,
     errorMessage,
     pendingToast,
     startSession,
     stopSession,
+    togglePause,
+    sendTextMessage,
     notifyRouteChange,
     resumeFromOsInterrupt,
   } = useVoiceSession({
@@ -53,7 +56,8 @@ const VoiceAssistant: React.FC = () => {
     );
   }, [location.pathname, notifyRouteChange]);
 
-  const displayedMessages = status === "text_fallback" ? fallbackMessages : messages;
+  const displayedMessages =
+    status === "connected" || messages.length > 0 ? messages : fallbackMessages;
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -70,11 +74,17 @@ const VoiceAssistant: React.FC = () => {
     void startSession();
   };
 
-  const handleTextFallbackSubmit = async (e: React.FormEvent) => {
+  const handleTextSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const q = textInput.trim();
     if (!q) return;
     setTextInput("");
+
+    // If live S2S WebSocket is connected, send straight into the live session
+    if (sendTextMessage(q)) {
+      return;
+    }
+
     setFallbackMessages((prev) => [
       ...prev,
       { id: `u-${Date.now()}`, role: "user", text: q },
@@ -113,13 +123,15 @@ const VoiceAssistant: React.FC = () => {
 
   const statusLabel =
     status === "connected"
-      ? isAgentSpeaking
-        ? "Speaking"
-        : "Listening"
+      ? isPaused
+        ? "Paused"
+        : isAgentSpeaking
+          ? "Speaking"
+          : "Listening"
       : status === "paused_os_interrupt"
         ? "Paused (OS Audio Interrupt)"
         : status === "text_fallback"
-          ? "Text Fallback Mode"
+          ? "Text Mode"
           : status === "connecting" || status === "unlocking"
             ? "Connecting..."
             : status === "reconnecting"
@@ -154,17 +166,31 @@ const VoiceAssistant: React.FC = () => {
                 <p className="text-[11px] text-white/80">{statusLabel}</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setPanelOpen(false);
-                if (isActive) void stopSession("user_hangup");
-              }}
-              aria-label="Close voice assistant"
-              className="rounded-lg p-1 text-white/80 transition hover:bg-white/15 hover:text-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              {status === "connected" && (
+                <button
+                  type="button"
+                  onClick={togglePause}
+                  aria-label={isPaused ? "Resume voice" : "Pause voice"}
+                  title={isPaused ? "Resume" : "Pause"}
+                  className="flex items-center gap-1 rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium text-white transition hover:bg-white/25"
+                >
+                  {isPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
+                  <span>{isPaused ? "Resume" : "Pause"}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setPanelOpen(false);
+                  if (isActive) void stopSession("user_hangup");
+                }}
+                aria-label="Close voice assistant"
+                className="rounded-lg p-1 text-white/80 transition hover:bg-white/15 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
           {/* Reactive Converse AI Voice Orb */}
@@ -242,27 +268,25 @@ const VoiceAssistant: React.FC = () => {
             <div ref={scrollEndRef} />
           </div>
 
-          {/* Text Fallback Input */}
-          {status === "text_fallback" && (
-            <form
-              onSubmit={handleTextFallbackSubmit}
-              className="flex gap-1.5 border-t border-border p-3"
+          {/* Always-Available Text Input Bar (works in live voice & fallback mode) */}
+          <form
+            onSubmit={handleTextSubmit}
+            className="flex gap-1.5 border-t border-border p-3"
+          >
+            <input
+              value={textInput}
+              onChange={(e) => setTextInput(e.target.value)}
+              placeholder="Type a message or ask anything..."
+              className="flex-1 rounded-xl border border-input bg-background px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500"
+            />
+            <button
+              type="submit"
+              className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-1.5 text-white"
+              aria-label="Send message"
             >
-              <input
-                value={textInput}
-                onChange={(e) => setTextInput(e.target.value)}
-                placeholder="Type your question..."
-                className="flex-1 rounded-xl border border-input bg-background px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500"
-              />
-              <button
-                type="submit"
-                className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-1.5 text-white"
-                aria-label="Send message"
-              >
-                <Send className="h-3.5 w-3.5" />
-              </button>
-            </form>
-          )}
+              <Send className="h-3.5 w-3.5" />
+            </button>
+          </form>
         </div>
       )}
 

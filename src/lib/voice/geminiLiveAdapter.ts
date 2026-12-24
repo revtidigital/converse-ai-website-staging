@@ -16,6 +16,7 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
   private ws: WebSocket | null = null;
   private callbacks: VoiceTransportCallbacks | null = null;
   private setupComplete = false;
+  private callIdToName = new Map<string, string>();
 
   async connect(params: {
     ephemeralToken: string;
@@ -61,6 +62,99 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
                 silenceDurationMs: 700,
               },
             },
+            tools: [
+              {
+                functionDeclarations: [
+                  {
+                    name: "search_knowledge_base",
+                    description:
+                      "Search Converse AI's per-page knowledge base for detailed product features, pricing, case studies, or service details.",
+                    parameters: {
+                      type: "OBJECT",
+                      properties: {
+                        query: { type: "STRING", description: "Search query" },
+                        page_hint: {
+                          type: "STRING",
+                          description: "Optional current route path e.g. /services/ai-voice-agents",
+                        },
+                      },
+                      required: ["query"],
+                    },
+                  },
+                  {
+                    name: "reason_and_calculate",
+                    description:
+                      "Perform complex multi-service comparisons, ROI estimates, or custom quote reasoning.",
+                    parameters: {
+                      type: "OBJECT",
+                      properties: {
+                        query: { type: "STRING", description: "Complex question to analyze" },
+                        page_hint: { type: "STRING", description: "Optional current route path" },
+                      },
+                      required: ["query"],
+                    },
+                  },
+                  {
+                    name: "fill_form_field",
+                    description:
+                      "Fill a field in the active page form (e.g. /book-demo or /contact-us) with user-provided details.",
+                    parameters: {
+                      type: "OBJECT",
+                      properties: {
+                        fieldName: {
+                          type: "STRING",
+                          description: "Field name: name, email, phone, product, subject, or message",
+                        },
+                        value: { type: "STRING", description: "Spoken or typed value for the field" },
+                        confirmedOverwrite: {
+                          type: "BOOLEAN",
+                          description: "Set true only if user explicitly confirmed overwriting a manually edited field",
+                        },
+                      },
+                      required: ["fieldName", "value"],
+                    },
+                  },
+                  {
+                    name: "navigate_to",
+                    description: "Navigate the website to another page path (e.g. /book-demo, /services/ai-voice-agents).",
+                    parameters: {
+                      type: "OBJECT",
+                      properties: {
+                        path: { type: "STRING", description: "Route path starting with /" },
+                      },
+                      required: ["path"],
+                    },
+                  },
+                  {
+                    name: "highlight_element",
+                    description: "Scroll to and visually highlight a form field or section on the page.",
+                    parameters: {
+                      type: "OBJECT",
+                      properties: {
+                        target: { type: "STRING", description: "Field name or CSS selector" },
+                      },
+                      required: ["target"],
+                    },
+                  },
+                  {
+                    name: "submit_lead",
+                    description:
+                      "Submit the demo/contact lead ONLY after full read-back and explicit verbal confirmation from the user.",
+                    parameters: {
+                      type: "OBJECT",
+                      properties: {
+                        fullName: { type: "STRING" },
+                        email: { type: "STRING" },
+                        phone: { type: "STRING" },
+                        serviceInterest: { type: "STRING" },
+                        message: { type: "STRING" },
+                      },
+                      required: ["fullName", "email"],
+                    },
+                  },
+                ],
+              },
+            ],
             inputAudioTranscription: {},
             outputAudioTranscription: {},
           },
@@ -179,8 +273,10 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
     if (toolCall?.functionCalls) {
       for (const fc of toolCall.functionCalls) {
         if (fc.name) {
+          const callId = fc.id || `${Date.now()}`;
+          this.callIdToName.set(callId, fc.name);
           this.callbacks?.onToolCall?.({
-            callId: fc.id || `${Date.now()}`,
+            callId,
             turnId: `turn-${Date.now()}`,
             name: fc.name,
             args: fc.args || {},
@@ -201,6 +297,23 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
               data: pcm16Base64,
             },
           ],
+        },
+      }),
+    );
+  }
+
+  sendText(text: string): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
+    this.ws.send(
+      JSON.stringify({
+        clientContent: {
+          turns: [
+            {
+              role: "user",
+              parts: [{ text }],
+            },
+          ],
+          turnComplete: true,
         },
       }),
     );
@@ -275,13 +388,15 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
 
   sendToolResult(result: VoiceToolResult): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
+    const fnName = this.callIdToName.get(result.callId) || result.callId;
+    this.callIdToName.delete(result.callId);
     this.ws.send(
       JSON.stringify({
         toolResponse: {
           functionResponses: [
             {
               id: result.callId,
-              name: result.callId,
+              name: fnName,
               response: result.ok
                 ? { result: result.data }
                 : { error: result.error || "Tool execution failed" },
