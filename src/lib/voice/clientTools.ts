@@ -96,6 +96,8 @@ const PRODUCT_VALUE_ALIASES: Record<string, string> = {
   "voice agents": "ai-voice-agents",
   "voice agent": "ai-voice-agents",
   "ai agent": "ai-agent",
+  "end-to-end agentic automation": "services",
+  "end to end agentic automation": "services",
   "agentic ai": "services",
   "agentic automation": "services",
   "conversational ai chatbot": "conversational-ai-chatbot",
@@ -117,9 +119,26 @@ function normalizeSelectValue(raw: string, options?: string[]): string {
   const lower = trimmed.toLowerCase();
   if (options?.includes(trimmed)) return trimmed;
   if (options?.includes(lower)) return lower;
+  const ciMatch = options?.find((o) => o.toLowerCase() === lower);
+  if (ciMatch) return ciMatch;
   if (PRODUCT_VALUE_ALIASES[lower]) return PRODUCT_VALUE_ALIASES[lower];
   const slug = lower.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   if (options?.includes(slug)) return slug;
+  if (options?.includes("services") && lower.includes("agentic")) return "services";
+  if (options?.includes("ai-voice-agents") && lower.includes("voice")) return "ai-voice-agents";
+  if (options?.includes("whatsapp-marketing") && lower.includes("whatsapp") && lower.includes("market")) {
+    return "whatsapp-marketing";
+  }
+  if (options?.includes("whatsapp-ai-chatbot") && lower.includes("whatsapp")) return "whatsapp-ai-chatbot";
+  if (options?.includes("omni-channel") && lower.includes("omni")) return "omni-channel";
+  if (options?.includes("live-chat") && lower.includes("live chat")) return "live-chat";
+  if (options?.includes("pre-chat-forms") && (lower.includes("pre-chat") || lower.includes("pre chat"))) {
+    return "pre-chat-forms";
+  }
+  if (options?.includes("conversational-ai-chatbot") && lower.includes("chatbot")) {
+    return "conversational-ai-chatbot";
+  }
+  if (options?.includes("ai-agent") && lower.includes("ai agent")) return "ai-agent";
   return trimmed;
 }
 

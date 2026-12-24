@@ -132,6 +132,18 @@ describe("Milestone 2: Normalizer, Site Index & Client Tools", () => {
     expect(res.ok).toBe(true);
     expect(setFieldValue).toHaveBeenCalledWith("product", "whatsapp-ai-chatbot");
 
+    const res2 = executeClientTool(
+      {
+        callId: "7",
+        turnId: "t5",
+        name: "fill_form_field",
+        args: { fieldName: "product", value: "End-to-End Agentic Automation" },
+      },
+      { navigate: vi.fn() },
+    );
+    expect(res2.ok).toBe(true);
+    expect(setFieldValue).toHaveBeenCalledWith("product", "services");
+
     unregister();
   });
 });
