@@ -52,6 +52,7 @@ export class BargeInController {
    * while the agent is speaking or within the playback tail-gate window.
    */
   shouldGateOutgoingAudio(rmsEnergy: number): boolean {
+    if (this.ducking) return false;
     const now = Date.now();
     const inTailGate =
       !this.isAgentSpeaking &&

@@ -6,7 +6,7 @@
 export const VOICE_CONFIG = {
   // Provider & Model
   PROVIDER: "gemini-live" as const,
-  GEMINI_LIVE_MODEL: "models/gemini-2.5-flash-native-audio-preview-12-2025",
+  GEMINI_LIVE_MODEL: "models/gemini-3.1-flash-live-preview",
   GEMINI_WS_BASE:
     "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained",
 
@@ -15,11 +15,11 @@ export const VOICE_CONFIG = {
   OUTPUT_SAMPLE_RATE: 24000,
 
   // Barge-In & Speakerphone Self-Echo Guard
-  BARGE_IN_MIN_SPEECH_MS: 350,
+  BARGE_IN_MIN_SPEECH_MS: 200,
   VAD_BASE_ENERGY_THRESHOLD: 0.004, // Sensitive enough for quiet wired/Bluetooth earphone mics
-  VAD_AGENT_SPEAKING_ENERGY_THRESHOLD: 0.09, // High threshold during playback to prevent mid-sentence self-cut
-  PLAYBACK_TAIL_GATE_MS: 250, // Ignore mic echo 250ms after agent finishes speaking
-  DUCKING_DURATION_MS: 200, // Lower agent volume for 200ms before hard flush
+  VAD_AGENT_SPEAKING_ENERGY_THRESHOLD: 0.045, // Rejects speakerphone echo while capturing user barge-in cleanly
+  PLAYBACK_TAIL_GATE_MS: 200, // Ignore mic echo 200ms after agent finishes speaking
+  DUCKING_DURATION_MS: 120, // Lower agent volume for 120ms before hard flush
   DUCKING_GAIN: 0.2,
 
   // 18-Second Silence Watchdog

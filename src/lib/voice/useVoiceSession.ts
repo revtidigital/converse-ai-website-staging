@@ -136,7 +136,7 @@ const DEVANAGARI_CONSONANTS: Record<string, string> = {
 
 const DEVANAGARI_VOWELS: Record<string, string> = {
   अ: "a", आ: "aa", इ: "i", ई: "ee", उ: "u", ऊ: "oo",
-  ऋ: "ri", ए: "e", ऐ: "ai", ओ: "o", औ: "au",
+  ऋ: "ri", ए: "e", ऐ: "ai", ओ: "o", ऑ: "o", औ: "au",
   "अं": "an", "अः": "ah",
 };
 
@@ -286,11 +286,11 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       const clean = transliterateDevanagariToRoman(
         delta.replace(/<ctrl\d+>/gi, "").replace(/<noise>/gi, ""),
       );
-      // Ignore stray punctuation or non-EN/HI script ASR hallucinations (Arabic/Hangul/CJK noise)
+      // Ignore stray punctuation or non-EN/HI script ASR hallucinations (Arabic/Telugu/Tamil/Hangul/CJK)
       if (
         !clean.trim() ||
         /^[.\s,!?]+$/.test(clean.trim()) ||
-        /[\u0600-\u06FF\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF]/.test(clean)
+        /[\u0600-\u06FF\u0980-\u0D7F\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF]/.test(clean)
       ) {
         if (isFinal) flushActiveBubbleToMemory();
         return;
