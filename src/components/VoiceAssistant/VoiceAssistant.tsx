@@ -120,7 +120,7 @@ const VoiceAssistant: React.FC = () => {
 
       {/* Converse AI Live Voice Panel */}
       {panelOpen && (
-        <div className="flex w-[340px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-violet-500/20 bg-white/95 shadow-2xl backdrop-blur-xl dark:bg-zinc-950/95">
+        <div className="flex max-h-[calc(100vh-11rem)] w-[340px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-violet-500/20 bg-white/95 shadow-2xl backdrop-blur-xl dark:bg-zinc-950/95">
           <div className="flex items-center justify-between bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 px-4 py-3 text-white">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4" />
@@ -156,8 +156,8 @@ const VoiceAssistant: React.FC = () => {
           </div>
 
           {/* Reactive Voice Orb */}
-          <div className="flex flex-col items-center justify-center border-b border-violet-500/10 bg-gradient-to-b from-violet-500/5 to-transparent py-4">
-            <div className="relative flex h-20 w-20 items-center justify-center">
+          <div className="flex shrink-0 flex-col items-center justify-center border-b border-violet-500/10 bg-gradient-to-b from-violet-500/5 to-transparent py-2.5">
+            <div className="relative flex h-14 w-14 items-center justify-center">
               {(isAgentSpeaking || isUserSpeaking || status === "connected") && !isPaused && (
                 <span
                   className={`absolute inset-0 rounded-full bg-gradient-to-tr from-violet-500/40 to-fuchsia-500/40 blur-md transition-transform duration-300 ${
@@ -170,14 +170,14 @@ const VoiceAssistant: React.FC = () => {
                 />
               )}
               <div
-                className={`relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/30 transition-transform duration-200 ${
+                className={`relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/30 transition-transform duration-200 ${
                   isAgentSpeaking ? "scale-110" : isUserSpeaking ? "scale-105" : "scale-100"
                 }`}
               >
-                <Mic className="h-6 w-6" />
+                <Mic className="h-5 w-5" />
               </div>
             </div>
-            <span className="mt-2 text-xs font-medium text-muted-foreground">{statusLabel}</span>
+            <span className="mt-1.5 text-xs font-medium text-muted-foreground">{statusLabel}</span>
             {status === "connected" && availableMics.length > 1 && (
               <select
                 aria-label="Select microphone"
@@ -195,7 +195,7 @@ const VoiceAssistant: React.FC = () => {
           </div>
 
           {/* Live Voice Transcript */}
-          <div className="max-h-60 min-h-[120px] space-y-2.5 overflow-y-auto px-3.5 py-3">
+          <div className="min-h-[120px] flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3">
             {status === "paused_os_interrupt" && (
               <button
                 type="button"

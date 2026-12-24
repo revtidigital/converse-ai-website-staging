@@ -58,10 +58,10 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
             },
             realtimeInputConfig: {
               automaticActivityDetection: {
-                startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
+                startOfSpeechSensitivity: "START_SENSITIVITY_LOW",
                 endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
-                prefixPaddingMs: 100,
-                silenceDurationMs: 350,
+                prefixPaddingMs: 80,
+                silenceDurationMs: 250,
               },
             },
             tools: [

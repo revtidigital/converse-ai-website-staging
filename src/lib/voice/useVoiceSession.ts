@@ -841,19 +841,12 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
           const now = Date.now();
           if (frameActive) {
             lastUserSpeechAtRef.current = now;
+            obsRef.current?.markUserTurnEnd();
           }
-          const withinHangover = now - lastUserSpeechAtRef.current < 450;
           setIsUserSpeaking(frameActive);
           watchdog.setUserSpeaking(frameActive);
-          if (!frameActive && !withinHangover) {
-            if (wasStreamingAudioRef.current) {
-              wasStreamingAudioRef.current = false;
-              manager.sendAudioStreamEnd();
-            }
-            return;
-          }
-          wasStreamingAudioRef.current = true;
-          if (frameActive) obsRef.current?.markUserTurnEnd();
+          // Stream mic audio continuously when not echo-gated so Gemini Live's
+          // native VAD detects end-of-speech immediately without 450ms hangover lag.
           manager.sendAudio(base64, turnIdRef.current);
         };
 
