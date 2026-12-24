@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import crypto from "node:crypto";
-import { VOICE_CONFIG } from "../src/lib/voice/config";
+import { VOICE_CONFIG } from "../src/lib/voice/config.js";
 
 /**
  * Serverless-safe shared state store for Voice Agent endpoints.

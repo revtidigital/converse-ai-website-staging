@@ -1,11 +1,11 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { z } from "zod";
-import { VOICE_CONFIG } from "../src/lib/voice/config";
-import { searchVoiceKnowledgeBase } from "../server/voiceKnowledgeBase";
+import { VOICE_CONFIG } from "../src/lib/voice/config.js";
+import { searchVoiceKnowledgeBase } from "../server/voiceKnowledgeBase.js";
 import {
   checkAndClaimIdempotencyKey,
   verifyAndTouchVoiceSession,
-} from "../server/voiceStore";
+} from "../server/voiceStore.js";
 
 const VoiceToolRequestSchema = z.object({
   sessionId: z.string().min(1),
@@ -139,7 +139,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { deduplicated, result } = await checkAndClaimIdempotencyKey(
         effectiveKey,
         async () => {
-          const zohoMod = await import("./zoho-lead");
+          const zohoMod = await import("./zoho-lead.js");
           let statusCode = 200;
           let jsonBody: unknown = { ok: true };
 

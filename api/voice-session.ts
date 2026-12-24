@@ -1,15 +1,15 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import crypto from "node:crypto";
-import { VOICE_CONFIG } from "../src/lib/voice/config";
+import { VOICE_CONFIG } from "../src/lib/voice/config.js";
 import type {
   VoiceSessionHandshakeRequest,
   VoiceSessionHandshakeResponse,
-} from "../src/lib/voice/types";
+} from "../src/lib/voice/types.js";
 import {
   checkVoiceSessionLimits,
   createStoredVoiceSession,
   getClientIp,
-} from "../server/voiceStore";
+} from "../server/voiceStore.js";
 
 function isOriginAllowed(req: VercelRequest): boolean {
   const origin = req.headers.origin;

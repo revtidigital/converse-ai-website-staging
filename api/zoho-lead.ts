@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { checkAndClaimIdempotencyKey } from "../server/voiceStore";
+import { checkAndClaimIdempotencyKey } from "../server/voiceStore.js";
 
 const ZOHO_CLIENT_ID     = process.env.ZOHO_CLIENT_ID     || "1000.7R2UOJIZTS2UDP81TCPR60A3M90YQC";
 const ZOHO_CLIENT_SECRET = process.env.ZOHO_CLIENT_SECRET || "69f919727cfcaadbb9e7824920079501dbfc2ca09f";

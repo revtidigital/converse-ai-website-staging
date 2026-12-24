@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import type { VoiceCloseRequest } from "../src/lib/voice/types";
-import { closeStoredVoiceSession } from "../server/voiceStore";
+import type { VoiceCloseRequest } from "../src/lib/voice/types.js";
+import { closeStoredVoiceSession } from "../server/voiceStore.js";
 
 /**
  * Supports navigator.sendBeacon() Blob JSON payloads where custom headers cannot be sent.

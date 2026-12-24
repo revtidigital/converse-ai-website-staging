@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { VOICE_CONFIG } from "../src/lib/voice/config";
-import type { VoiceRefreshRequest, VoiceRefreshResponse } from "../src/lib/voice/types";
-import { verifyAndTouchVoiceSession } from "../server/voiceStore";
-import { mintGeminiEphemeralToken } from "./voice-session";
+import { VOICE_CONFIG } from "../src/lib/voice/config.js";
+import type { VoiceRefreshRequest, VoiceRefreshResponse } from "../src/lib/voice/types.js";
+import { verifyAndTouchVoiceSession } from "../server/voiceStore.js";
+import { mintGeminiEphemeralToken } from "./voice-session.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === "OPTIONS") {
