@@ -44,9 +44,12 @@ const VoiceAssistant: React.FC = () => {
     messages,
     errorMessage,
     pendingToast,
+    availableMics,
+    activeMicId,
     startSession,
     stopSession,
     togglePause,
+    switchMic,
     sendTextMessage,
     notifyRouteChange,
     resumeFromOsInterrupt,
@@ -173,6 +176,20 @@ const VoiceAssistant: React.FC = () => {
               </div>
             </div>
             <span className="mt-2 text-xs font-medium text-muted-foreground">{statusLabel}</span>
+            {status === "connected" && availableMics.length > 1 && (
+              <select
+                aria-label="Select microphone"
+                value={activeMicId}
+                onChange={(e) => void switchMic(e.target.value)}
+                className="mt-2 max-w-[260px] truncate rounded-lg border border-violet-500/20 bg-white/80 px-2 py-1 text-[11px] text-foreground outline-none dark:bg-zinc-900"
+              >
+                {availableMics.map((m) => (
+                  <option key={m.deviceId} value={m.deviceId}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Live Voice Transcript */}

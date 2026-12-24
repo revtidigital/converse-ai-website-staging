@@ -187,16 +187,28 @@ async function pickPreferredEarphoneMicId(): Promise<string | undefined> {
     const devices = await navigator.mediaDevices.enumerateDevices();
     const mics = devices.filter((d) => d.kind === "audioinput" && d.deviceId);
     const earphoneMatch = mics.find((d) =>
-      /headset|earphone|headphone|airpods|buds|bluetooth|hands-free|external|usb/i.test(
+      /headset|earphone|headphone|airpods|buds|bluetooth|hands-free|external|usb|jack|wired|neckband|tws|bt\b/i.test(
         d.label || "",
       ),
     );
     if (earphoneMatch) return earphoneMatch.deviceId;
+    const nonArray = mics.find(
+      (d) =>
+        d.deviceId !== "default" &&
+        d.deviceId !== "communications" &&
+        !/array|internal|built-in/i.test(d.label || ""),
+    );
+    if (nonArray) return nonArray.deviceId;
     const comms = mics.find((d) => d.deviceId === "communications");
     return comms?.deviceId;
   } catch {
     return undefined;
   }
+}
+
+export interface MicDeviceOption {
+  deviceId: string;
+  label: string;
 }
 
 export interface VoiceChatMessage {
@@ -226,6 +238,8 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const [messages, setMessages] = useState<VoiceChatMessage[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingToast, setPendingToast] = useState<PendingToastState | null>(null);
+  const [availableMics, setAvailableMics] = useState<MicDeviceOption[]>([]);
+  const [activeMicId, setActiveMicId] = useState<string>("");
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
@@ -535,18 +549,21 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
       let stream: MediaStream;
       try {
+        const prePreferredId = await pickPreferredEarphoneMicId();
         stream = await navigator.mediaDevices.getUserMedia({
           audio: {
+            ...(prePreferredId ? { deviceId: { ideal: prePreferredId } } : {}),
             echoCancellation: true,
             noiseSuppression: true,
             autoGainControl: true,
-            sampleRate: VOICE_CONFIG.INPUT_SAMPLE_RATE,
           },
         });
-        // Once permission is granted, prefer earphone/headset mic over built-in laptop mic
+        // Once permission is granted, labels are populated — switch to earphone/headset mic if needed
         const preferredId = await pickPreferredEarphoneMicId();
         const currentId = stream.getAudioTracks()[0]?.getSettings?.().deviceId;
         if (preferredId && preferredId !== currentId) {
+          // Stop initial stream first so Bluetooth Hands-Free drivers don't block the second stream
+          stream.getTracks().forEach((t) => t.stop());
           const switched = await navigator.mediaDevices
             .getUserMedia({
               audio: {
@@ -554,15 +571,30 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
                 echoCancellation: true,
                 noiseSuppression: true,
                 autoGainControl: true,
-                sampleRate: VOICE_CONFIG.INPUT_SAMPLE_RATE,
               },
             })
             .catch(() => null);
           if (switched) {
-            stream.getTracks().forEach((t) => t.stop());
             stream = switched;
+          } else {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: {
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+              },
+            });
           }
         }
+        const allDevices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+        const micList = allDevices
+          .filter((d) => d.kind === "audioinput" && d.deviceId)
+          .map((d, idx) => ({
+            deviceId: d.deviceId,
+            label: d.label || `Microphone ${idx + 1}`,
+          }));
+        setAvailableMics(micList);
+        setActiveMicId(stream.getAudioTracks()[0]?.getSettings?.().deviceId || "");
       } catch {
         setStatus("text_fallback");
         return;
@@ -762,7 +794,6 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
                 echoCancellation: true,
                 noiseSuppression: true,
                 autoGainControl: true,
-                sampleRate: VOICE_CONFIG.INPUT_SAMPLE_RATE,
               },
             })
             .catch(() => null);
@@ -773,6 +804,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
           const nextSource = ctx.createMediaStreamSource(nextStream);
           micSourceRef.current = nextSource;
           nextSource.connect(captureNodeRef.current);
+          setActiveMicId(nextStream.getAudioTracks()[0]?.getSettings?.().deviceId || preferredId);
         };
         deviceChangeListenerRef.current = () => {
           void onDeviceChange();
@@ -915,6 +947,30 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
     [appendTranscript, status],
   );
 
+  const switchMic = useCallback(async (deviceId: string) => {
+    const ctx = audioCtxRef.current;
+    if (!ctx || !captureNodeRef.current || !deviceId) return;
+    try {
+      micSourceRef.current?.disconnect();
+      micStreamRef.current?.getTracks().forEach((t) => t.stop());
+      const nextStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: { exact: deviceId },
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      micStreamRef.current = nextStream;
+      const nextSource = ctx.createMediaStreamSource(nextStream);
+      micSourceRef.current = nextSource;
+      nextSource.connect(captureNodeRef.current);
+      setActiveMicId(nextStream.getAudioTracks()[0]?.getSettings?.().deviceId || deviceId);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Failed to switch microphone");
+    }
+  }, []);
+
   return {
     status,
     isAgentSpeaking,
@@ -923,9 +979,12 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
     messages,
     errorMessage,
     pendingToast,
+    availableMics,
+    activeMicId,
     startSession,
     stopSession,
     togglePause,
+    switchMic,
     sendTextMessage,
     notifyRouteChange,
     resumeFromOsInterrupt: () => {
