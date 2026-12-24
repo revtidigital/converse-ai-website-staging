@@ -95,12 +95,15 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         this.setupComplete = false;
+        if (ev.code !== 1000 && ev.reason) {
+          this.callbacks?.onError?.(new Error(`Gemini Live closed (${ev.code}): ${ev.reason}`));
+        }
         this.callbacks?.onStatusChange("closed");
         if (!settled) {
           settled = true;
-          reject(new Error("Gemini Live WebSocket closed before setupComplete"));
+          reject(new Error(`Gemini Live WebSocket closed (${ev.code}): ${ev.reason || "before setupComplete"}`));
         }
       };
     });
@@ -283,13 +286,18 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
 
   injectTurnZeroGreeting(text: string): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
+    // Gemini Live requires the final turn before turnComplete:true to have role "user"
     this.ws.send(
       JSON.stringify({
         clientContent: {
           turns: [
             {
-              role: "model",
-              parts: [{ text }],
+              role: "user",
+              parts: [
+                {
+                  text: `[SESSION_START] Greet the user briefly with: "${text}"`,
+                },
+              ],
             },
           ],
           turnComplete: true,

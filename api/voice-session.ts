@@ -9,6 +9,7 @@ import {
   checkVoiceSessionLimits,
   createStoredVoiceSession,
   getClientIp,
+  signCloseToken,
 } from "../server/voiceStore.js";
 
 function isOriginAllowed(req: VercelRequest): boolean {
@@ -84,7 +85,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const ephemeralToken = await mintGeminiEphemeralToken(expiresAt);
     const sessionId = crypto.randomUUID();
-    const closeToken = crypto.randomBytes(24).toString("hex");
+    const closeToken = signCloseToken(sessionId, expiresAt);
 
     await createStoredVoiceSession({
       sessionId,

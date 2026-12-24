@@ -44,6 +44,48 @@ export function hashValue(input: string): string {
   return crypto.createHash("sha256").update(input).digest("hex");
 }
 
+function getHmacSecret(): string {
+  return (
+    process.env.VOICE_SESSION_SECRET ||
+    process.env.GEMINI_API_KEY ||
+    "converse-ai-dev-fallback-secret"
+  );
+}
+
+/**
+ * Mints a stateless HMAC-SHA256 signed closeToken so verification works
+ * across separate Vercel serverless containers even without Redis/Supabase.
+ */
+export function signCloseToken(sessionId: string, expiresAt: number): string {
+  const payload = `${sessionId}.${expiresAt}`;
+  const sig = crypto
+    .createHmac("sha256", getHmacSecret())
+    .update(payload)
+    .digest("hex");
+  return `${payload}.${sig}`;
+}
+
+export function verifySignedCloseToken(
+  sessionId: string,
+  closeToken: string,
+): { valid: boolean; expiresAt?: number } {
+  const parts = closeToken.split(".");
+  if (parts.length !== 3) return { valid: false };
+  const [tokenSid, expStr, sig] = parts;
+  if (tokenSid !== sessionId) return { valid: false };
+  const expiresAt = Number(expStr);
+  if (!Number.isFinite(expiresAt) || Date.now() > expiresAt) {
+    return { valid: false };
+  }
+  const expectedSig = crypto
+    .createHmac("sha256", getHmacSecret())
+    .update(`${tokenSid}.${expStr}`)
+    .digest("hex");
+  if (sig.length !== expectedSig.length) return { valid: false };
+  const match = crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig));
+  return match ? { valid: true, expiresAt } : { valid: false };
+}
+
 export function getClientIp(headers: Record<string, string | string[] | undefined>): string {
   const fwd = headers["x-forwarded-for"];
   const raw = Array.isArray(fwd) ? fwd[0] : fwd;
@@ -223,6 +265,7 @@ export async function verifyAndTouchVoiceSession(
   sessionId: string,
   closeToken: string,
 ): Promise<StoredVoiceSession | null> {
+  const signed = verifySignedCloseToken(sessionId, closeToken);
   const tokenHash = hashValue(closeToken);
   const now = Date.now();
 
@@ -236,31 +279,46 @@ export async function verifyAndTouchVoiceSession(
       .eq("status", "active")
       .maybeSingle();
 
-    if (!data) return null;
+    if (data) {
+      await sb
+        .from("voice_sessions")
+        .update({ last_heartbeat_at: now })
+        .eq("session_id", sessionId);
 
-    await sb
-      .from("voice_sessions")
-      .update({ last_heartbeat_at: now })
-      .eq("session_id", sessionId);
-
-    return {
-      sessionId: data.session_id,
-      ipHash: data.ip_hash,
-      closeTokenHash: data.close_token_hash,
-      createdAt: data.created_at,
-      lastHeartbeatAt: now,
-      expiresAt: data.expires_at,
-      status: data.status,
-      audioSecondsUsed: data.audio_seconds_used ?? 0,
-    };
+      return {
+        sessionId: data.session_id,
+        ipHash: data.ip_hash,
+        closeTokenHash: data.close_token_hash,
+        createdAt: data.created_at,
+        lastHeartbeatAt: now,
+        expiresAt: data.expires_at,
+        status: data.status,
+        audioSecondsUsed: data.audio_seconds_used ?? 0,
+      };
+    }
   }
 
   const s = localSessions.get(sessionId);
-  if (!s || s.closeTokenHash !== tokenHash || s.status !== "active") {
-    return null;
+  if (s && s.closeTokenHash === tokenHash && s.status === "active") {
+    s.lastHeartbeatAt = now;
+    return s;
   }
-  s.lastHeartbeatAt = now;
-  return s;
+
+  // Stateless fallback across Vercel serverless function containers
+  if (signed.valid && signed.expiresAt) {
+    return {
+      sessionId,
+      ipHash: "",
+      closeTokenHash: tokenHash,
+      createdAt: now,
+      lastHeartbeatAt: now,
+      expiresAt: signed.expiresAt,
+      status: "active",
+      audioSecondsUsed: 0,
+    };
+  }
+
+  return null;
 }
 
 export async function closeStoredVoiceSession(params: {
