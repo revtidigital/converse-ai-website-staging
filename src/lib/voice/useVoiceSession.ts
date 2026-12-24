@@ -140,7 +140,6 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const isPausedRef = useRef<boolean>(false);
   const activeBubbleRef = useRef<{ role: "user" | "assistant"; id: string } | null>(null);
   const lastUserSpeechAtRef = useRef<number>(0);
-  const consecutiveSpeechFramesRef = useRef<number>(0);
 
   const appendTranscript = useCallback(
     (role: "user" | "assistant", delta: string, isFinal: boolean) => {
@@ -293,7 +292,10 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
     src.buffer = buffer;
     src.connect(gainNodeRef.current);
 
-    const startAt = Math.max(ctx.currentTime + 0.01, nextPlayTimeRef.current);
+    const startAt =
+      nextPlayTimeRef.current > ctx.currentTime + 0.005
+        ? nextPlayTimeRef.current
+        : ctx.currentTime + 0.06;
     nextPlayTimeRef.current = startAt + buffer.duration;
 
     activeSourcesRef.current.add(src);
@@ -532,31 +534,22 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
         const handleAudioFrame = (base64: string, rms: number) => {
           if (isPausedRef.current || bargeIn.shouldGateOutgoingAudio(rms)) {
-            consecutiveSpeechFramesRef.current = 0;
             setIsUserSpeaking(false);
             watchdog.setUserSpeaking(false);
             return;
           }
           const frameActive = bargeIn.processMicEnergy(rms);
-          if (frameActive) {
-            consecutiveSpeechFramesRef.current += 1;
-          } else {
-            consecutiveSpeechFramesRef.current = 0;
-          }
-
           const now = Date.now();
-          // Require >= 2 consecutive active frames to avoid single-frame click/breath triggers
-          const confirmedSpeech = consecutiveSpeechFramesRef.current >= 2;
-          if (confirmedSpeech) {
+          if (frameActive) {
             lastUserSpeechAtRef.current = now;
           }
-          const withinHangover = now - lastUserSpeechAtRef.current < 550;
-          setIsUserSpeaking(confirmedSpeech);
-          watchdog.setUserSpeaking(confirmedSpeech);
-          if (!confirmedSpeech && !withinHangover) {
+          const withinHangover = now - lastUserSpeechAtRef.current < 900;
+          setIsUserSpeaking(frameActive);
+          watchdog.setUserSpeaking(frameActive);
+          if (!frameActive && !withinHangover) {
             return;
           }
-          if (confirmedSpeech) obsRef.current?.markUserTurnEnd();
+          if (frameActive) obsRef.current?.markUserTurnEnd();
           manager.sendAudio(base64, turnIdRef.current);
         };
 
