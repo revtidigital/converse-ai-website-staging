@@ -109,7 +109,8 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
                         value: { type: "STRING", description: "Spoken or typed value for the field" },
                         confirmedOverwrite: {
                           type: "BOOLEAN",
-                          description: "Set true only if user explicitly confirmed overwriting a manually edited field",
+                          description:
+                            "Set true once the user confirms overwriting a field that has manualLocked: true",
                         },
                       },
                       required: ["fieldName", "value"],
