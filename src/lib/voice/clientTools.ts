@@ -35,6 +35,33 @@ function highlightDomField(fieldNameOrSelector: string): void {
   }
 }
 
+const FIELD_ALIASES: Record<string, string> = {
+  name: "name",
+  "full name": "name",
+  fullname: "name",
+  email: "email",
+  "work email": "email",
+  "email address": "email",
+  phone: "phone",
+  "phone number": "phone",
+  mobile: "phone",
+  "contact number": "phone",
+  product: "product",
+  service: "product",
+  "service of interest": "product",
+  serviceinterest: "product",
+  subject: "subject",
+  message: "message",
+  notes: "message",
+  "project notes": "message",
+  requirements: "message",
+};
+
+function normalizeFieldName(raw: string): string {
+  const key = raw.trim().toLowerCase();
+  return FIELD_ALIASES[key] || raw.trim();
+}
+
 export function executeClientTool(
   call: VoiceToolCall,
   ctx: ClientToolContext,
@@ -61,7 +88,7 @@ export function executeClientTool(
 
   if (name === "fill_form_field") {
     const rawFieldName = typeof args.fieldName === "string" ? args.fieldName.trim() : "";
-    const fieldName = rawFieldName === "service" || rawFieldName === "serviceInterest" ? "product" : rawFieldName;
+    const fieldName = normalizeFieldName(rawFieldName);
     const rawValue = typeof args.value === "string" ? args.value : String(args.value ?? "");
     const confirmedOverwrite = args.confirmedOverwrite === true;
 

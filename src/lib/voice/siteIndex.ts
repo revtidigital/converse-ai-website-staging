@@ -108,7 +108,8 @@ const ROUTE_META_MAP: Record<string, RouteMeta> = {
   },
   "/services/custom-ai-agents": {
     title: "Custom AI Agents",
-    summary: "Bespoke domain-trained autonomous agents built for specific business processes.",
+    summary:
+      "Bespoke domain-trained autonomous agents built for specific business processes (production in 4-8 weeks; clients own 100% of the IP, code, prompts, and data).",
   },
   "/services/knowledge-intelligence": {
     title: "Knowledge Intelligence",
@@ -152,7 +153,8 @@ const ROUTE_META_MAP: Record<string, RouteMeta> = {
   },
   "/case-studies": {
     title: "Case Studies",
-    summary: "Verified client ROI stories across healthcare, real estate, e-commerce, and SaaS.",
+    summary:
+      "Verified client ROI stories across healthcare, real estate, e-commerce, and SaaS (e.g., StyleMart India retail WhatsApp AI: first-response time dropped from 6 hours to under 30 seconds, 80% queries automated, 61% open rate).",
   },
   "/blog": {
     title: "Converse AI Blog",

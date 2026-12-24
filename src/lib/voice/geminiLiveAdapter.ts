@@ -103,7 +103,8 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
                       properties: {
                         fieldName: {
                           type: "STRING",
-                          description: "Field name: name, email, phone, product, subject, or message",
+                          description:
+                            "Exact field key: 'name' (full name), 'email' (email address), 'phone' (phone number), 'product' (service of interest), 'subject' (subject), or 'message' (project notes / requirements)",
                         },
                         value: { type: "STRING", description: "Spoken or typed value for the field" },
                         confirmedOverwrite: {
