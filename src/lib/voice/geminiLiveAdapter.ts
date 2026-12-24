@@ -53,6 +53,14 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
             systemInstruction: {
               parts: [{ text: params.systemInstruction }],
             },
+            realtimeInputConfig: {
+              automaticActivityDetection: {
+                startOfSpeechSensitivity: "START_SENSITIVITY_LOW",
+                endOfSpeechSensitivity: "END_SENSITIVITY_LOW",
+                prefixPaddingMs: 150,
+                silenceDurationMs: 700,
+              },
+            },
             inputAudioTranscription: {},
             outputAudioTranscription: {},
           },

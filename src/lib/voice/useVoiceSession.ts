@@ -137,11 +137,16 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const pendingContextUpdateRef = useRef<PageContextSnapshot | null>(null);
   const isAgentSpeakingRef = useRef<boolean>(false);
   const activeBubbleRef = useRef<{ role: "user" | "assistant"; id: string } | null>(null);
+  const lastUserSpeechAtRef = useRef<number>(0);
 
   const appendTranscript = useCallback(
     (role: "user" | "assistant", delta: string, isFinal: boolean) => {
       const clean = delta;
-      if (!clean.trim()) return;
+      // Ignore stray punctuation-only ASR noise (e.g. "." or whitespace)
+      if (!clean.trim() || /^[.\s,!?]+$/.test(clean.trim())) {
+        if (isFinal) activeBubbleRef.current = null;
+        return;
+      }
 
       setMessages((prev) => {
         const current = activeBubbleRef.current;
@@ -523,8 +528,18 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
             return;
           }
           const speaking = bargeIn.processMicEnergy(rms);
+          const now = Date.now();
+          if (speaking) {
+            lastUserSpeechAtRef.current = now;
+          }
+          // Only stream audio while user is speaking or within 600ms hangover
+          // so ambient fan/room noise never triggers ghost ASR hallucinations.
+          const withinHangover = now - lastUserSpeechAtRef.current < 600;
           setIsUserSpeaking(speaking);
           watchdog.setUserSpeaking(speaking);
+          if (!speaking && !withinHangover) {
+            return;
+          }
           if (speaking) obsRef.current?.markUserTurnEnd();
           manager.sendAudio(base64, turnIdRef.current);
         };
