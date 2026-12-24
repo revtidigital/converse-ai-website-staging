@@ -118,7 +118,8 @@ const ROUTE_META_MAP: Record<string, RouteMeta> = {
   },
   "/contact-us": {
     title: "Contact Us",
-    summary: "Reach out to the Converse AI team for sales or support inquiries.",
+    summary:
+      "Office: F-21, Madhuban Colony, Barkat Nagar, Tonk Phatak, Jaipur, Rajasthan 302015. Phone: +91-9982323333, +91-7023084065. Email: contact@theconverseai.com, himanshu@theconverseai.com. Hours: Mon-Sat 10:00 AM - 7:00 PM IST.",
     formId: "contact-us-form",
     formFields: CONTACT_FIELDS,
   },
