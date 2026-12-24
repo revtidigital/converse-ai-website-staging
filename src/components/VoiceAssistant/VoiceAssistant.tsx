@@ -104,7 +104,7 @@ const VoiceAssistant: React.FC = () => {
                 : "Ready";
 
   return (
-    <div className="fixed bottom-36 right-6 z-50 flex flex-col items-end gap-3">
+    <div className="fixed bottom-36 right-6 z-50 flex max-h-[calc(100dvh-10rem)] flex-col items-end gap-3">
       {/* 2.5s Cancelable Submission Pending Toast */}
       {pendingToast && (
         <div className="flex items-center gap-3 rounded-xl border border-violet-500/30 bg-white/95 px-4 py-2.5 text-sm shadow-xl backdrop-blur dark:bg-zinc-900/95">
@@ -121,7 +121,7 @@ const VoiceAssistant: React.FC = () => {
 
       {/* Converse AI Live Voice Panel */}
       {panelOpen && (
-        <div className="flex max-h-[calc(100vh-11rem)] w-[340px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-violet-500/20 bg-white/95 shadow-2xl backdrop-blur-xl dark:bg-zinc-950/95">
+        <div className="flex min-h-0 w-[340px] max-w-[calc(100vw-2.5rem)] flex-1 flex-col overflow-hidden rounded-2xl border border-violet-500/20 bg-white/95 shadow-2xl backdrop-blur-xl dark:bg-zinc-950/95">
           <div className="flex items-center justify-between bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 px-4 py-3 text-white">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4" />
