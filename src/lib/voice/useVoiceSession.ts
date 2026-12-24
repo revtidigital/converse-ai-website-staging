@@ -145,6 +145,26 @@ function transliterateDevanagariToRoman(input: string): string {
   return out;
 }
 
+async function pickPreferredEarphoneMicId(): Promise<string | undefined> {
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) {
+    return undefined;
+  }
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const mics = devices.filter((d) => d.kind === "audioinput" && d.deviceId);
+    const earphoneMatch = mics.find((d) =>
+      /headset|earphone|headphone|airpods|buds|bluetooth|hands-free|external|usb/i.test(
+        d.label || "",
+      ),
+    );
+    if (earphoneMatch) return earphoneMatch.deviceId;
+    const comms = mics.find((d) => d.deviceId === "communications");
+    return comms?.deviceId;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface VoiceChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -179,6 +199,8 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const micStreamRef = useRef<MediaStream | null>(null);
   const captureNodeRef = useRef<AudioNode | null>(null);
+  const micSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const deviceChangeListenerRef = useRef<(() => void) | null>(null);
   const transportRef = useRef<VoiceTransportManager | null>(null);
   const bargeInRef = useRef<BargeInController | null>(null);
   const watchdogRef = useRef<SilenceWatchdog | null>(null);
@@ -272,6 +294,14 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       flushPlaybackBuffer();
       bargeInRef.current?.dispose();
       bargeInRef.current = null;
+
+      if (deviceChangeListenerRef.current && typeof navigator !== "undefined" && navigator.mediaDevices?.removeEventListener) {
+        navigator.mediaDevices.removeEventListener("devicechange", deviceChangeListenerRef.current);
+        deviceChangeListenerRef.current = null;
+      }
+
+      micSourceRef.current?.disconnect();
+      micSourceRef.current = null;
 
       captureNodeRef.current?.disconnect();
       captureNodeRef.current = null;
@@ -440,6 +470,26 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
             sampleRate: VOICE_CONFIG.INPUT_SAMPLE_RATE,
           },
         });
+        // Once permission is granted, prefer earphone/headset mic over built-in laptop mic
+        const preferredId = await pickPreferredEarphoneMicId();
+        const currentId = stream.getAudioTracks()[0]?.getSettings?.().deviceId;
+        if (preferredId && preferredId !== currentId) {
+          const switched = await navigator.mediaDevices
+            .getUserMedia({
+              audio: {
+                deviceId: { exact: preferredId },
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+                sampleRate: VOICE_CONFIG.INPUT_SAMPLE_RATE,
+              },
+            })
+            .catch(() => null);
+          if (switched) {
+            stream.getTracks().forEach((t) => t.stop());
+            stream = switched;
+          }
+        }
       } catch {
         setStatus("text_fallback");
         return;
@@ -586,9 +636,40 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
       // Prefer off-main-thread AudioWorkletNode (/pcm-processor.js) to avoid deprecation warnings
       if (ctx) {
-        const source = ctx.createMediaStreamSource(stream);
+        let source = ctx.createMediaStreamSource(stream);
+        micSourceRef.current = source;
         const muteGain = ctx.createGain();
         muteGain.gain.value = 0;
+
+        // Hot-swap mic stream if earphones/Bluetooth are plugged or unplugged mid-call
+        const onDeviceChange = async () => {
+          if (!sessionMetaRef.current || !captureNodeRef.current) return;
+          const preferredId = await pickPreferredEarphoneMicId();
+          const currentId = micStreamRef.current?.getAudioTracks()[0]?.getSettings?.().deviceId;
+          if (!preferredId || preferredId === currentId) return;
+          const nextStream = await navigator.mediaDevices
+            .getUserMedia({
+              audio: {
+                deviceId: { exact: preferredId },
+                echoCancellation: true,
+                noiseSuppression: true,
+                autoGainControl: true,
+                sampleRate: VOICE_CONFIG.INPUT_SAMPLE_RATE,
+              },
+            })
+            .catch(() => null);
+          if (!nextStream) return;
+          micSourceRef.current?.disconnect();
+          micStreamRef.current?.getTracks().forEach((t) => t.stop());
+          micStreamRef.current = nextStream;
+          const nextSource = ctx.createMediaStreamSource(nextStream);
+          micSourceRef.current = nextSource;
+          nextSource.connect(captureNodeRef.current);
+        };
+        deviceChangeListenerRef.current = () => {
+          void onDeviceChange();
+        };
+        navigator.mediaDevices?.addEventListener?.("devicechange", deviceChangeListenerRef.current);
 
         const handleAudioFrame = (base64: string, rms: number) => {
           if (isPausedRef.current || bargeIn.shouldGateOutgoingAudio(rms)) {
