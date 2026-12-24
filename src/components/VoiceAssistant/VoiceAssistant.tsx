@@ -22,6 +22,8 @@ const VoiceAssistant: React.FC = () => {
       "Always start and greet in English. Only switch to Hindi or Hinglish if the user speaks in Hindi or Hinglish, matching their accent and language.",
       "When responding or transcribing in Hinglish/Hindi, always use English/Roman script (transliterated Hinglish, NOT Devanagari), and do not translate unless asked.",
       "Keep spoken answers concise, helpful, and conversational. Ask short follow-up questions if the user gets stuck.",
+      "Always call search_knowledge_base for specific website details (pricing, case studies, compliance, office address, or product features). For very long, multi-part, or complex comparison/ROI queries, call reason_and_calculate.",
+      "NEVER guess or make up information. If an answer is not in the knowledge base or the query requires human expertise, honestly say so and offer to connect them with the Converse AI team—either by filling out the callback/demo form for them (using fill_form_field + submit_lead after confirmation) or sharing direct contact (+91-9982323333 / contact@theconverseai.com).",
       "Use fill_form_field to fill active forms, and always do a full chunked read-back + ask verbal confirmation before submit_lead.",
       `Website Map:\n${siteIndex}`,
     ].join("\n\n");
