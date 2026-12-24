@@ -16,6 +16,7 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
   private ws: WebSocket | null = null;
   private callbacks: VoiceTransportCallbacks | null = null;
   private setupComplete = false;
+  private closedManually = false;
   private callIdToName = new Map<string, string>();
 
   async connect(params: {
@@ -29,6 +30,7 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
       throw new Error("GeminiLiveAdapter.connect() can only run in the browser.");
     }
 
+    this.closedManually = false;
     this.callbacks = params.callbacks;
     this.callbacks.onStatusChange("connecting");
 
@@ -191,6 +193,7 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
       };
 
       ws.onerror = () => {
+        if (this.closedManually) return;
         const err = new Error("Gemini Live WebSocket connection error");
         this.callbacks?.onError?.(err);
         if (!settled) {
@@ -201,7 +204,7 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
 
       ws.onclose = (ev) => {
         this.setupComplete = false;
-        if (ev.code !== 1000 && ev.reason) {
+        if (!this.closedManually && ev.code !== 1000 && ev.reason) {
           this.callbacks?.onError?.(new Error(`Gemini Live closed (${ev.code}): ${ev.reason}`));
         }
         this.callbacks?.onStatusChange("closed");
@@ -425,10 +428,16 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
   }
 
   async close(): Promise<void> {
+    this.closedManually = true;
     this.setupComplete = false;
     if (this.ws) {
       try {
-        this.ws.close(1000, "Session closed");
+        if (
+          this.ws.readyState === WebSocket.OPEN ||
+          this.ws.readyState === WebSocket.CONNECTING
+        ) {
+          this.ws.close(1000, "Session closed");
+        }
       } catch {
         // Ignore close errors
       }

@@ -266,6 +266,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const pendingContextUpdateRef = useRef<PageContextSnapshot | null>(null);
   const isAgentSpeakingRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
+  const isStartingRef = useRef<boolean>(false);
   const activeBubbleRef = useRef<{ role: "user" | "assistant"; id: string; text: string } | null>(
     null,
   );
@@ -543,6 +544,8 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
   const startSession = useCallback(async () => {
     if (typeof window === "undefined") return;
+    if (isStartingRef.current || sessionMetaRef.current) return;
+    isStartingRef.current = true;
     setErrorMessage(null);
     setMessages([]);
     messagesRef.current = [];
@@ -895,6 +898,8 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to start voice session");
       setStatus("error");
       await stopSession("error");
+    } finally {
+      isStartingRef.current = false;
     }
   }, [appendTranscript, flushPlaybackBuffer, handleToolCall, opts, playPcmChunk, stopSession]);
 

@@ -69,13 +69,39 @@ export class VoiceTransportManager {
   }
 
   async start(): Promise<void> {
-    await this.adapter.connect({
-      ephemeralToken: this.opts.ephemeralToken,
-      wsUrl: this.opts.wsUrl,
-      model: this.opts.model,
-      systemInstruction: this.opts.systemInstruction,
-      callbacks: this.makeWrappedCallbacks(this.adapter),
-    });
+    try {
+      await this.adapter.connect({
+        ephemeralToken: this.opts.ephemeralToken,
+        wsUrl: this.opts.wsUrl,
+        model: this.opts.model,
+        systemInstruction: this.opts.systemInstruction,
+        callbacks: this.makeWrappedCallbacks(this.adapter),
+      });
+    } catch (firstErr) {
+      if (this.closedManually) throw firstErr;
+      // Retry once with a fresh ephemeral token if initial WebSocket handshake drops transiently
+      const refreshResp = await fetch("/api/voice-refresh", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sessionId: this.opts.sessionId,
+          closeToken: this.opts.closeToken,
+        }),
+      });
+      if (!refreshResp.ok) throw firstErr;
+      const refreshed = (await refreshResp.json()) as VoiceRefreshResponse;
+      this.opts.ephemeralToken = refreshed.ephemeralToken;
+      this.opts.wsUrl = refreshed.wsUrl;
+      this.opts.rolloverAt = refreshed.rolloverAt;
+      this.adapter = new GeminiLiveAdapter();
+      await this.adapter.connect({
+        ephemeralToken: this.opts.ephemeralToken,
+        wsUrl: this.opts.wsUrl,
+        model: this.opts.model,
+        systemInstruction: this.opts.systemInstruction,
+        callbacks: this.makeWrappedCallbacks(this.adapter),
+      });
+    }
 
     this.scheduleRollover(this.opts.rolloverAt);
     this.attachDeviceChangeListener();

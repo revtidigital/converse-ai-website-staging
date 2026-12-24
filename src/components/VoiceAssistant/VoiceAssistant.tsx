@@ -72,7 +72,7 @@ const VoiceAssistant: React.FC = () => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
-  const isActive = status !== "idle" && status !== "closed";
+  const isActive = status !== "idle" && status !== "closed" && status !== "error";
 
   const handleToggleVoice = () => {
     if (isActive) {
@@ -98,7 +98,9 @@ const VoiceAssistant: React.FC = () => {
             ? "Connecting..."
             : status === "reconnecting"
               ? "Reconnecting..."
-              : "Ready";
+              : status === "error"
+                ? "Connection Failed"
+                : "Ready";
 
   return (
     <div className="fixed bottom-36 right-6 z-50 flex flex-col items-end gap-3">
