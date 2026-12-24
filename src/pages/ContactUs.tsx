@@ -254,10 +254,14 @@ const ContactUs = () => {
                         Email Address *
                       </label>
                       <Input
+                        name="email"
                         type="email"
                         placeholder="john@company.com"
                         value={formData.email}
-                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                        onChange={(e) => {
+                          voiceFormRegistry.markManualEdit("email");
+                          setFormData({ ...formData, email: e.target.value });
+                        }}
                         onBlur={() =>
                           capturePartialLead(formData.email, {
                             fullName: formData.name,
@@ -280,9 +284,10 @@ const ContactUs = () => {
                       </label>
                       <PhoneInputField
                         value={formData.phone}
-                        onChange={(phone, countryName) =>
-                          setFormData({ ...formData, phone, countryName })
-                        }
+                        onChange={(phone, countryName) => {
+                          voiceFormRegistry.markManualEdit("phone");
+                          setFormData({ ...formData, phone, countryName });
+                        }}
                         error={errors.phone}
                         variant="bordered"
                       />
@@ -293,9 +298,12 @@ const ContactUs = () => {
                       </label>
                       <Select
                         value={formData.product}
-                        onValueChange={(value) => setFormData({ ...formData, product: value })}
+                        onValueChange={(value) => {
+                          voiceFormRegistry.markManualEdit("product");
+                          setFormData({ ...formData, product: value });
+                        }}
                       >
-                        <SelectTrigger className={`h-12 bg-white/50 border-muted focus:ring-primary data-[state=open]:border-primary data-[state=open]:ring-1 data-[state=open]:ring-primary ${errors.product ? "border-destructive" : ""}`}>
+                        <SelectTrigger id="product" className={`h-12 bg-white/50 border-muted focus:ring-primary data-[state=open]:border-primary data-[state=open]:ring-1 data-[state=open]:ring-primary ${errors.product ? "border-destructive" : ""}`}>
                           <SelectValue placeholder="Choose a product" />
                         </SelectTrigger>
                         <SelectContent className="bg-white">
@@ -320,9 +328,13 @@ const ContactUs = () => {
                       Subject
                     </label>
                     <Input
+                      name="subject"
                       placeholder="How can we help?"
                       value={formData.subject}
-                      onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
+                      onChange={(e) => {
+                        voiceFormRegistry.markManualEdit("subject");
+                        setFormData({ ...formData, subject: e.target.value });
+                      }}
                       maxLength={200}
                       className={`h-12 bg-white/50 border-muted focus:border-primary focus:ring-primary ${errors.subject ? "border-destructive" : ""}`}
                     />
@@ -334,9 +346,13 @@ const ContactUs = () => {
                       Message
                     </label>
                     <Textarea
+                      name="message"
                       placeholder="Tell us about your project and requirements..."
                       value={formData.message}
-                      onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                      onChange={(e) => {
+                        voiceFormRegistry.markManualEdit("message");
+                        setFormData({ ...formData, message: e.target.value });
+                      }}
                       maxLength={2000}
                       className={`min-h-[140px] bg-white/50 border-muted focus:border-primary focus:ring-primary resize-none ${errors.message ? "border-destructive" : ""}`}
                     />

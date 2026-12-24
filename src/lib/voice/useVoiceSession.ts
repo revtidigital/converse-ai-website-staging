@@ -46,8 +46,11 @@ function downsampleInt16Buffer(
   const outLength = Math.floor(input.length / ratio);
   const out = new Int16Array(outLength);
   for (let i = 0; i < outLength; i++) {
-    const idx = Math.min(input.length - 1, Math.floor(i * ratio));
-    out[i] = input[idx];
+    const srcPos = i * ratio;
+    const idx0 = Math.min(input.length - 1, Math.floor(srcPos));
+    const idx1 = Math.min(input.length - 1, idx0 + 1);
+    const frac = srcPos - idx0;
+    out[i] = Math.round(input[idx0] + (input[idx1] - input[idx0]) * frac);
   }
   return { base64: encodeInt16ToBase64(out), rms };
 }
@@ -68,8 +71,17 @@ function downsampleFloat32ToPcm16Base64(
   const pcm16 = new Int16Array(outLength);
 
   for (let i = 0; i < outLength; i++) {
-    const srcIdx = ratio > 1 ? Math.min(float32.length - 1, Math.floor(i * ratio)) : i;
-    const s = Math.max(-1, Math.min(1, float32[srcIdx]));
+    const sample =
+      ratio > 1
+        ? (() => {
+            const srcPos = i * ratio;
+            const idx0 = Math.min(float32.length - 1, Math.floor(srcPos));
+            const idx1 = Math.min(float32.length - 1, idx0 + 1);
+            const frac = srcPos - idx0;
+            return float32[idx0] + (float32[idx1] - float32[idx0]) * frac;
+          })()
+        : float32[i];
+    const s = Math.max(-1, Math.min(1, sample));
     pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
   }
   return { base64: encodeInt16ToBase64(pcm16), rms };
@@ -397,7 +409,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
       memoryRef.current.reset();
       obsRef.current = null;
-      setStatus("idle");
+      setStatus(reason === "error" ? "error" : "idle");
     },
     [flushPlaybackBuffer],
   );
@@ -476,7 +488,8 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       if (!backendRunnerRef.current) return;
       watchdogRef.current?.setToolBusy(true);
       try {
-        const result = await backendRunnerRef.current.execute(call);
+        const syncedCall: VoiceToolCall = { ...call, turnId: turnIdRef.current };
+        const result = await backendRunnerRef.current.execute(syncedCall);
         if (result.error === "ABORTED_BY_BARGE_IN") {
           obsRef.current?.increment("staleToolDiscards");
           return;

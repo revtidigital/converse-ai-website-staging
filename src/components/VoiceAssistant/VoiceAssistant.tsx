@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Mic, MicOff, Pause, PhoneOff, Play, Sparkles, X } from "lucide-react";
+import { Mic, MicOff, Pause, PhoneOff, Play, Send, Sparkles, X } from "lucide-react";
 import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import { buildCompactSiteIndex, getPageContextSnapshot } from "@/lib/voice/siteIndex";
 import { useVoiceSession } from "@/lib/voice/useVoiceSession";
@@ -13,6 +13,7 @@ const VoiceAssistant: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [panelOpen, setPanelOpen] = useState(false);
+  const [textInput, setTextInput] = useState("");
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
 
   const systemInstruction = useMemo(() => {
@@ -46,6 +47,7 @@ const VoiceAssistant: React.FC = () => {
     startSession,
     stopSession,
     togglePause,
+    sendTextMessage,
     notifyRouteChange,
     resumeFromOsInterrupt,
   } = useVoiceSession({
@@ -213,6 +215,34 @@ const VoiceAssistant: React.FC = () => {
             )}
             <div ref={scrollEndRef} />
           </div>
+
+          {status === "connected" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (sendTextMessage(textInput)) {
+                  setTextInput("");
+                }
+              }}
+              className="flex items-center gap-2 border-t border-violet-500/15 bg-background/80 px-3 py-2.5"
+            >
+              <input
+                type="text"
+                value={textInput}
+                onChange={(e) => setTextInput(e.target.value)}
+                placeholder="Type or speak anytime..."
+                className="flex-1 rounded-xl border border-violet-500/20 bg-white/80 px-3 py-1.5 text-xs text-foreground outline-none focus:border-violet-500 dark:bg-zinc-900"
+              />
+              <button
+                type="submit"
+                disabled={!textInput.trim()}
+                aria-label="Send message"
+                className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white transition hover:opacity-90 disabled:opacity-40"
+              >
+                <Send className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          )}
         </div>
       )}
 

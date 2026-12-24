@@ -331,27 +331,9 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
     );
   }
 
-  sendCancel(audioEndMs?: number): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
-    this.ws.send(
-      JSON.stringify({
-        clientContent: {
-          turns: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: `[SYSTEM_BARGE_IN_SYNC] User interrupted playback${
-                    audioEndMs !== undefined ? ` at ~${Math.round(audioEndMs)}ms` : ""
-                  }. Stop previous response and listen to the user.`,
-                },
-              ],
-            },
-          ],
-          turnComplete: false,
-        },
-      }),
-    );
+  sendCancel(_audioEndMs?: number): void {
+    // Gemini Live handles barge-in natively via realtimeInput VAD (`serverContent.interrupted`).
+    // Sending clientContent with turnComplete:false while audio streams causes turn conflicts.
   }
 
   sendContextUpdate(snapshot: PageContextSnapshot): void {

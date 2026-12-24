@@ -200,9 +200,13 @@ const BookDemo = () => {
                       Full Name *
                     </label>
                     <Input
+                      name="name"
                       placeholder="John Doe"
                       value={formData.name}
-                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      onChange={(e) => {
+                        voiceFormRegistry.markManualEdit("name");
+                        setFormData({ ...formData, name: e.target.value });
+                      }}
                       maxLength={100}
                       className={`h-12 bg-white/50 border-muted focus:border-primary focus:ring-primary ${errors.name ? "border-destructive" : ""}`}
                     />
@@ -213,10 +217,14 @@ const BookDemo = () => {
                       Email Address *
                     </label>
                     <Input
+                      name="email"
                       type="email"
                       placeholder="john@company.com"
                       value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                      onChange={(e) => {
+                        voiceFormRegistry.markManualEdit("email");
+                        setFormData({ ...formData, email: e.target.value });
+                      }}
                       onBlur={() =>
                         capturePartialLead(formData.email, {
                           fullName: formData.name,
@@ -239,9 +247,10 @@ const BookDemo = () => {
                     </label>
                     <PhoneInputField
                       value={formData.phone}
-                      onChange={(phone, countryName) =>
-                        setFormData({ ...formData, phone, countryName })
-                      }
+                      onChange={(phone, countryName) => {
+                        voiceFormRegistry.markManualEdit("phone");
+                        setFormData({ ...formData, phone, countryName });
+                      }}
                       error={errors.phone}
                       variant="bordered"
                     />
@@ -252,9 +261,12 @@ const BookDemo = () => {
                     </label>
                     <Select
                       value={formData.product}
-                      onValueChange={(value) => setFormData({ ...formData, product: value })}
+                      onValueChange={(value) => {
+                        voiceFormRegistry.markManualEdit("product");
+                        setFormData({ ...formData, product: value });
+                      }}
                     >
-                      <SelectTrigger className={`h-12 bg-white/50 border-muted focus:ring-primary data-[state=open]:border-primary data-[state=open]:ring-1 data-[state=open]:ring-primary ${errors.product ? "border-destructive" : ""}`}>
+                      <SelectTrigger id="product" className={`h-12 bg-white/50 border-muted focus:ring-primary data-[state=open]:border-primary data-[state=open]:ring-1 data-[state=open]:ring-primary ${errors.product ? "border-destructive" : ""}`}>
                         <SelectValue placeholder="Choose a product" />
                       </SelectTrigger>
                       <SelectContent className="bg-white">
@@ -279,9 +291,13 @@ const BookDemo = () => {
                     Message
                   </label>
                   <Textarea
+                    name="message"
                     placeholder="Tell us about your project and requirements..."
                     value={formData.message}
-                    onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                    onChange={(e) => {
+                      voiceFormRegistry.markManualEdit("message");
+                      setFormData({ ...formData, message: e.target.value });
+                    }}
                     maxLength={2000}
                     className={`min-h-[120px] bg-white/50 border-muted focus:border-primary focus:ring-primary resize-none ${errors.message ? "border-destructive" : ""}`}
                   />
