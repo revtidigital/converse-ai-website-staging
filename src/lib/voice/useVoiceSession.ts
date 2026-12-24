@@ -445,7 +445,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
           });
         },
         onMaxNudgesReached: () => {
-          void stopSession("watchdog_cap");
+          // Keep session open and listening; do not auto-hangup on user
         },
       });
       watchdogRef.current = watchdog;
@@ -517,6 +517,11 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
         muteGain.gain.value = 0;
 
         const handleAudioFrame = (base64: string, rms: number) => {
+          if (bargeIn.shouldGateOutgoingAudio(rms)) {
+            setIsUserSpeaking(false);
+            watchdog.setUserSpeaking(false);
+            return;
+          }
           const speaking = bargeIn.processMicEnergy(rms);
           setIsUserSpeaking(speaking);
           watchdog.setUserSpeaking(speaking);

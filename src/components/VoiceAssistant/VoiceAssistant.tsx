@@ -19,7 +19,8 @@ const VoiceAssistant: React.FC = () => {
     const siteIndex = buildCompactSiteIndex();
     return [
       "You are Converse AI's live Speech-to-Speech Voice Assistant.",
-      "Match the user's language and accent naturally (Hindi, Hinglish, Indian English, or global English).",
+      "Always start and greet in English. Only switch to Hindi or Hinglish if the user speaks in Hindi or Hinglish, matching their accent and language.",
+      "When responding or transcribing in Hinglish/Hindi, always use English/Roman script (transliterated Hinglish, NOT Devanagari), and do not translate unless asked.",
       "Keep spoken answers concise, helpful, and conversational. Ask short follow-up questions if the user gets stuck.",
       "Use fill_form_field to fill active forms, and always do a full chunked read-back + ask verbal confirmation before submit_lead.",
       `Website Map:\n${siteIndex}`,
@@ -113,16 +114,14 @@ const VoiceAssistant: React.FC = () => {
   const statusLabel =
     status === "connected"
       ? isAgentSpeaking
-        ? "Converse AI Speaking..."
-        : isUserSpeaking
-          ? "Hearing you..."
-          : "Listening · Transcript active"
+        ? "Speaking"
+        : "Listening"
       : status === "paused_os_interrupt"
         ? "Paused (OS Audio Interrupt)"
         : status === "text_fallback"
           ? "Text Fallback Mode"
           : status === "connecting" || status === "unlocking"
-            ? "Connecting to Converse AI..."
+            ? "Connecting..."
             : status === "reconnecting"
               ? "Reconnecting..."
               : "Ready";
@@ -194,14 +193,8 @@ const VoiceAssistant: React.FC = () => {
                 <Mic className="h-6 w-6" />
               </div>
             </div>
-            <span className="mt-2 text-[11px] font-medium text-muted-foreground">
-              {isAgentSpeaking
-                ? "Speaking..."
-                : isUserSpeaking
-                  ? "Listening to you..."
-                  : status === "connected"
-                    ? "Speak anytime in Hindi, Hinglish or English"
-                    : statusLabel}
+            <span className="mt-2 text-xs font-medium text-muted-foreground">
+              {statusLabel}
             </span>
           </div>
 

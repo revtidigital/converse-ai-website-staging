@@ -48,6 +48,19 @@ export class BargeInController {
   }
 
   /**
+   * Prevents speakerphone self-echo from reaching Gemini Live server VAD
+   * while the agent is speaking or within the playback tail-gate window.
+   */
+  shouldGateOutgoingAudio(rmsEnergy: number): boolean {
+    const now = Date.now();
+    const inTailGate =
+      !this.isAgentSpeaking &&
+      now - this.lastPlaybackEndedAt < VOICE_CONFIG.PLAYBACK_TAIL_GATE_MS;
+    if (!this.isAgentSpeaking && !inTailGate) return false;
+    return rmsEnergy < VOICE_CONFIG.VAD_AGENT_SPEAKING_ENERGY_THRESHOLD;
+  }
+
+  /**
    * Feed RMS energy of the current mic frame (0.0 - 1.0).
    */
   processMicEnergy(rmsEnergy: number): boolean {
