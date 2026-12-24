@@ -22,6 +22,25 @@ describe("Milestone 3: Per-Page RAG & BackendToolRunner", () => {
       query: "where is converse ai located jaipur address",
     });
     expect(locationRes.chunks[0]?.content).toContain("Jaipur");
+
+    const caseMetrics = searchVoiceKnowledgeBase({
+      query: "share a real case study with metrics",
+    });
+    expect(caseMetrics.chunks.some((c) => c.pagePath === "/case-studies")).toBe(true);
+
+    const decagonRes = searchVoiceKnowledgeBase({
+      query: "difference between dev agency, DIY SaaS like Decagon, and managed model",
+    });
+    expect(decagonRes.chunks[0]?.id).toBe("positioning-compliance");
+
+    const timelineRes = searchVoiceKnowledgeBase({
+      query: "how fast does Agentic Process Automation go live",
+    });
+    expect(
+      timelineRes.chunks.some(
+        (c) => c.content.includes("30 days") || c.content.includes("Agentic"),
+      ),
+    ).toBe(true);
   });
 
   it("emits submission_cancelled_by_user when user cancels pending toast", async () => {

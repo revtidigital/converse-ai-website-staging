@@ -277,9 +277,21 @@ export function searchVoiceKnowledgeBase(params: {
     }
     if (
       chunk.id === "positioning-compliance" &&
-      /\b(vapi|wati|sierra|decagon|compare|vs|versus)\b/.test(q)
+      /\b(vapi|wati|sierra|decagon|agency|diy|saas|managed|compare|vs|versus)\b/.test(q)
+    ) {
+      score += 14;
+    }
+    if (
+      (chunk.id === "case-studies-roi" || chunk.id.startsWith("case_studies_data")) &&
+      /\b(case\s*stud|metrics|roi|results|stylemart)\b/.test(q)
     ) {
       score += 12;
+    }
+    if (
+      (chunk.id === "agentic-automation" || chunk.id === "llms_0") &&
+      /\b(agentic|go\s*live|timeline|fast|how\s*long)\b/.test(q)
+    ) {
+      score += 10;
     }
     for (const token of tokens) {
       if (chunk.keywords.some((kw) => kw.includes(token))) score += 2.5;
