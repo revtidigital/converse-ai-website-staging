@@ -13,9 +13,9 @@
 class PCMProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    // Buffer to accumulate samples before sending (matches old ScriptProcessor 4096-frame behavior)
+    // 1024-sample buffer (~21ms at 48kHz) for ultra-low-latency S2S streaming
     this._buffer = [];
-    this._bufferSize = 4096;
+    this._bufferSize = 1024;
   }
 
   process(inputs) {

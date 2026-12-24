@@ -75,16 +75,37 @@ function downsampleFloat32ToPcm16Base64(
   return { base64: encodeInt16ToBase64(pcm16), rms };
 }
 
-function pcm16Base64ToFloat32(base64: string): Float32Array {
+function pcm16Base64ToFloat32(
+  base64: string,
+  fromRate: number,
+  toRate: number,
+): Float32Array {
   const binary = atob(base64);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
   const pcm16 = new Int16Array(bytes.buffer);
-  const out = new Float32Array(pcm16.length);
-  for (let i = 0; i < pcm16.length; i++) {
-    out[i] = pcm16[i] / 0x8000;
+  if (fromRate === toRate) {
+    const out = new Float32Array(pcm16.length);
+    for (let i = 0; i < pcm16.length; i++) {
+      out[i] = pcm16[i] / 0x8000;
+    }
+    return out;
+  }
+
+  // Smooth linear resampling to AudioContext hardware sampleRate (prevents crackle)
+  const ratio = toRate / fromRate;
+  const outLength = Math.floor(pcm16.length * ratio);
+  const out = new Float32Array(outLength);
+  for (let i = 0; i < outLength; i++) {
+    const srcPos = i / ratio;
+    const idx0 = Math.floor(srcPos);
+    const idx1 = Math.min(pcm16.length - 1, idx0 + 1);
+    const frac = srcPos - idx0;
+    const s0 = pcm16[idx0] / 0x8000;
+    const s1 = pcm16[idx1] / 0x8000;
+    out[i] = s0 + (s1 - s0) * frac;
   }
   return out;
 }
@@ -199,6 +220,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const micStreamRef = useRef<MediaStream | null>(null);
   const captureNodeRef = useRef<AudioNode | null>(null);
+  const playerWorkletRef = useRef<AudioWorkletNode | null>(null);
   const micSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const deviceChangeListenerRef = useRef<(() => void) | null>(null);
   const transportRef = useRef<VoiceTransportManager | null>(null);
@@ -221,12 +243,14 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
   const appendTranscript = useCallback(
     (role: "user" | "assistant", delta: string, isFinal: boolean) => {
-      const clean = transliterateDevanagariToRoman(delta.replace(/<ctrl\d+>/gi, ""));
-      // Ignore stray punctuation or non-EN/HI script ASR hallucinations (e.g. Hangul/CJK noise)
+      const clean = transliterateDevanagariToRoman(
+        delta.replace(/<ctrl\d+>/gi, "").replace(/<noise>/gi, ""),
+      );
+      // Ignore stray punctuation or non-EN/HI script ASR hallucinations (Arabic/Hangul/CJK noise)
       if (
         !clean.trim() ||
         /^[.\s,!?]+$/.test(clean.trim()) ||
-        /[\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF]/.test(clean)
+        /[\u0600-\u06FF\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF]/.test(clean)
       ) {
         if (isFinal) activeBubbleRef.current = null;
         return;
@@ -252,6 +276,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   );
 
   const flushPlaybackBuffer = useCallback(() => {
+    playerWorkletRef.current?.port.postMessage("FLUSH");
     for (const src of activeSourcesRef.current) {
       try {
         src.stop();
@@ -305,6 +330,9 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
       captureNodeRef.current?.disconnect();
       captureNodeRef.current = null;
+
+      playerWorkletRef.current?.disconnect();
+      playerWorkletRef.current = null;
 
       micStreamRef.current?.getTracks().forEach((t) => t.stop());
       micStreamRef.current = null;
@@ -370,8 +398,14 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       gainNodeRef.current = gain;
     }
 
-    const float32 = pcm16Base64ToFloat32(pcmBase64);
-    const buffer = ctx.createBuffer(1, float32.length, sampleRate);
+    const float32 = pcm16Base64ToFloat32(pcmBase64, sampleRate, ctx.sampleRate);
+
+    if (playerWorkletRef.current) {
+      playerWorkletRef.current.port.postMessage(float32, [float32.buffer]);
+      return;
+    }
+
+    const buffer = ctx.createBuffer(1, float32.length, ctx.sampleRate);
     buffer.copyToChannel(float32, 0);
 
     const src = ctx.createBufferSource();
@@ -682,7 +716,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
           if (frameActive) {
             lastUserSpeechAtRef.current = now;
           }
-          const withinHangover = now - lastUserSpeechAtRef.current < 900;
+          const withinHangover = now - lastUserSpeechAtRef.current < 650;
           setIsUserSpeaking(frameActive);
           watchdog.setUserSpeaking(frameActive);
           if (!frameActive && !withinHangover) {
@@ -693,6 +727,32 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
         };
 
         if (ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+          try {
+            if (!gainNodeRef.current) {
+              const gain = ctx.createGain();
+              gain.gain.value = 1;
+              gain.connect(ctx.destination);
+              gainNodeRef.current = gain;
+            }
+            await ctx.audioWorklet.addModule("/pcm-player.js");
+            const playerWorklet = new AudioWorkletNode(ctx, "pcm-player");
+            playerWorklet.port.onmessage = (ev: MessageEvent<string>) => {
+              const speaking = ev.data === "PLAYING";
+              isAgentSpeakingRef.current = speaking;
+              setIsAgentSpeaking(speaking);
+              bargeInRef.current?.setAgentSpeaking(speaking);
+              watchdogRef.current?.setAgentSpeaking(speaking);
+              if (!speaking && pendingContextUpdateRef.current && transportRef.current) {
+                transportRef.current.sendContextUpdate(pendingContextUpdateRef.current);
+                pendingContextUpdateRef.current = null;
+              }
+            };
+            playerWorklet.connect(gainNodeRef.current);
+            playerWorkletRef.current = playerWorklet;
+          } catch {
+            // Fallback to AudioBufferSourceNode playback
+          }
+
           try {
             await ctx.audioWorklet.addModule("/pcm-processor.js");
             const worklet = new AudioWorkletNode(ctx, "pcm-processor");
