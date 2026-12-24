@@ -128,9 +128,14 @@ const AIAuditIntake = () => {
     teamSize,
     revenue,
     region,
+    pains,
+    depts,
+    aiMaturity,
+    dataReadiness,
     tools,
     budget,
     timeline,
+    compliance,
     notes,
   };
 
@@ -145,11 +150,25 @@ const AIAuditIntake = () => {
         { name: "role", label: "Your Role", type: "text", currentValue: auditRef.current.role },
         { name: "industry", label: "Industry", type: "select", options: industries, currentValue: auditRef.current.industry },
         { name: "teamSize", label: "Team Size", type: "select", options: teamSizes, currentValue: auditRef.current.teamSize },
+        { name: "revenue", label: "Annual Revenue", type: "select", options: revenueBands, currentValue: auditRef.current.revenue },
+        { name: "region", label: "Region", type: "select", options: regions, currentValue: auditRef.current.region },
+        { name: "pains", label: "Biggest Pain Points (comma-separated)", type: "select", options: painPoints, currentValue: auditRef.current.pains.join(", ") },
+        { name: "depts", label: "Departments Affected (comma-separated)", type: "select", options: departments, currentValue: auditRef.current.depts.join(", ") },
+        { name: "aiMaturity", label: "Current AI Use", type: "select", options: aiMaturityOptions, currentValue: auditRef.current.aiMaturity },
+        { name: "dataReadiness", label: "Data Readiness", type: "select", options: dataReadinessOptions, currentValue: auditRef.current.dataReadiness },
+        { name: "tools", label: "Current Tools & Stack", type: "text", currentValue: auditRef.current.tools },
         { name: "budget", label: "Budget Band", type: "select", options: budgetBands, currentValue: auditRef.current.budget },
         { name: "timeline", label: "Timeline", type: "select", options: timelines, currentValue: auditRef.current.timeline },
+        { name: "compliance", label: "Compliance Requirements (comma-separated)", type: "select", options: complianceOptions, currentValue: auditRef.current.compliance.join(", ") },
         { name: "message", label: "Additional Notes", type: "textarea", currentValue: auditRef.current.notes },
       ],
       setFieldValue: (fieldName, value) => {
+        const splitMulti = (v: string, allowed: string[]) =>
+          v
+            .split(/,|;/)
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .map((item) => allowed.find((a) => a.toLowerCase() === item.toLowerCase()) || item);
         if (fieldName === "name") setFullName(value);
         else if (fieldName === "email") setEmail(value);
         else if (fieldName === "phone") setPhone(value);
@@ -159,9 +178,14 @@ const AIAuditIntake = () => {
         else if (fieldName === "teamSize") setTeamSize(value);
         else if (fieldName === "revenue") setRevenue(value);
         else if (fieldName === "region") setRegion(value);
+        else if (fieldName === "pains") setPains(splitMulti(value, painPoints));
+        else if (fieldName === "depts") setDepts(splitMulti(value, departments));
+        else if (fieldName === "aiMaturity") setAiMaturity(value);
+        else if (fieldName === "dataReadiness") setDataReadiness(value);
         else if (fieldName === "tools") setTools(value);
         else if (fieldName === "budget") setBudget(value);
         else if (fieldName === "timeline") setTimeline(value);
+        else if (fieldName === "compliance") setCompliance(splitMulti(value, complianceOptions));
         else if (fieldName === "message" || fieldName === "notes") setNotes(value);
       },
     });

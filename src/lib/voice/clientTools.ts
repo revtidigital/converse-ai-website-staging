@@ -68,6 +68,22 @@ const FIELD_ALIASES: Record<string, string> = {
   tools: "tools",
   calltime: "callTime",
   "preferred call time": "callTime",
+  pains: "pains",
+  "pain points": "pains",
+  depts: "depts",
+  departments: "depts",
+  aimaturity: "aiMaturity",
+  "ai maturity": "aiMaturity",
+  datareadiness: "dataReadiness",
+  "data readiness": "dataReadiness",
+  compliance: "compliance",
+  addon: "addon",
+  "add-on": "addon",
+  demodate: "demoDate",
+  "preferred date": "demoDate",
+  demotime: "demoTime",
+  "preferred time": "demoTime",
+  thoughts: "thoughts",
 };
 
 function normalizeFieldName(raw: string): string {

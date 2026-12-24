@@ -137,8 +137,8 @@ export const BookDemoModal: React.FC<BookDemoModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
 
-  const modalRef = useRef({ fullName, email, phone, selectedPlan, message, demoDate, demoTime, thoughts });
-  modalRef.current = { fullName, email, phone, selectedPlan, message, demoDate, demoTime, thoughts };
+  const modalRef = useRef({ fullName, email, phone, selectedPlan, selectedAddon, message, demoDate, demoTime, thoughts });
+  modalRef.current = { fullName, email, phone, selectedPlan, selectedAddon, message, demoDate, demoTime, thoughts };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -149,14 +149,22 @@ export const BookDemoModal: React.FC<BookDemoModalProps> = ({
         { name: "email", label: "Work Email", type: "email", required: true, currentValue: modalRef.current.email },
         { name: "phone", label: "Phone Number", type: "tel", required: true, currentValue: modalRef.current.phone },
         { name: "product", label: "Plan", type: "select", options: ["Engage", "Grow", "Scale", "Unsure"], currentValue: modalRef.current.selectedPlan },
-        { name: "message", label: "Message", type: "textarea", currentValue: modalRef.current.message },
+        { name: "addon", label: "Add-on", type: "select", options: ADDON_OPTIONS.map((a) => a.value), currentValue: modalRef.current.selectedAddon },
+        { name: "demoDate", label: "Preferred Date (YYYY-MM-DD)", type: "date", currentValue: modalRef.current.demoDate },
+        { name: "demoTime", label: "Preferred Time Slot", type: "select", options: TIME_SLOTS, currentValue: modalRef.current.demoTime },
+        { name: "message", label: "Workflows / CRM", type: "textarea", currentValue: modalRef.current.message },
+        { name: "thoughts", label: "Additional Thoughts", type: "textarea", currentValue: modalRef.current.thoughts },
       ],
       setFieldValue: (fieldName, value) => {
         if (fieldName === "name") setFullName(value);
         else if (fieldName === "email") setEmail(value);
         else if (fieldName === "phone") setPhone(value);
         else if (fieldName === "product") setSelectedPlan(value);
+        else if (fieldName === "addon") setSelectedAddon(value);
+        else if (fieldName === "demoDate") setDemoDate(value);
+        else if (fieldName === "demoTime") setDemoTime(value);
         else if (fieldName === "message") setMessage(value);
+        else if (fieldName === "thoughts") setThoughts(value);
       },
     });
   }, [isOpen]);
