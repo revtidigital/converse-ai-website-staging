@@ -191,6 +191,28 @@ export const VOICE_KB_CHUNKS: KnowledgeChunk[] = [
       "Unlike DIY software platforms (Vapi, Wati, Sierra, Decagon) where you build and run bots yourself, or dev agencies that hand over code, Converse AI delivers AI agents as a fully managed service (Scope, Build, Deploy, Run & Maintain) with fixed-fee, fixed-timeline delivery and client IP ownership. Converse AI is GDPR-compliant, CCPA-aligned, India DPDP compliant, Meta Tech Provider Partner verified, and never trains models on client data.",
   },
   {
+    id: "home-clients",
+    pagePath: "/",
+    section: "Our Clients & Trusted Brands",
+    keywords: [
+      "clients",
+      "client",
+      "brands",
+      "customers",
+      "trusted",
+      "tata motors",
+      "zuuro",
+      "mapsor",
+      "meghaa modi",
+      "zapp loans",
+      "readiprint",
+      "heritage food diary",
+      "who uses",
+    ],
+    content:
+      "Converse AI is trusted by 500+ businesses including featured clients on our Home page: Tata Motors, Zuuro, Mapsor Experiential Weddings, Meghaa Modi Design Studio, Zapp Loans, Readiprint Fashions, and Heritage Food Diary.",
+  },
+  {
     id: "smb-solutions",
     pagePath: "/solutions/ai-for-smb",
     section: "AI for SMBs",
@@ -278,6 +300,14 @@ export function searchVoiceKnowledgeBase(params: {
     if (
       chunk.id === "positioning-compliance" &&
       /\b(vapi|wati|sierra|decagon|agency|diy|saas|managed|compare|vs|versus)\b/.test(q)
+    ) {
+      score += 14;
+    }
+    if (
+      chunk.id === "home-clients" &&
+      /\b(client|clients|brand|brands|company|companies|customer|customers|trusted|tata|zuuro|mapsor|zapp|readiprint|heritage)\b/.test(
+        q,
+      )
     ) {
       score += 14;
     }

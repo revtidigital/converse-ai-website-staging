@@ -41,6 +41,13 @@ describe("Milestone 3: Per-Page RAG & BackendToolRunner", () => {
         (c) => c.content.includes("30 days") || c.content.includes("Agentic"),
       ),
     ).toBe(true);
+
+    const clientsRes = searchVoiceKnowledgeBase({
+      query: "who are Converse AI's clients and trusted brands",
+    });
+    expect(clientsRes.chunks[0]?.id).toBe("home-clients");
+    expect(clientsRes.chunks[0]?.content).toContain("Tata Motors");
+    expect(clientsRes.chunks[0]?.content).toContain("Zuuro");
   });
 
   it("emits submission_cancelled_by_user when user cancels pending toast", async () => {
