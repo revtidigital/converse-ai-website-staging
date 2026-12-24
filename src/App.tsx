@@ -11,6 +11,7 @@ import PageTransition from "./components/PageTransition";
 import LoadingScreen from "./components/LoadingScreen";
 import Header from "./components/Header";
 import WhatsAppFloat from "./components/WhatsAppFloat";
+import ConverseChatbot from "@/components/chatbot/ConverseChatbot";
 import VoiceAssistant from "@/components/VoiceAssistant/VoiceAssistant";
 import EmailCapturePopup from "./components/EmailCapturePopup";
 import ProtectedRoute from "./components/admin/ProtectedRoute";
@@ -337,6 +338,7 @@ const PublicLayout = () => {
           <Header />
           <ScrollToTop />
           <WhatsAppFloat />
+          <ConverseChatbot />
           <VoiceAssistant />
           <EmailCapturePopup />
         </>

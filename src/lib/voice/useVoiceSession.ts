@@ -143,7 +143,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
   const appendTranscript = useCallback(
     (role: "user" | "assistant", delta: string, isFinal: boolean) => {
-      const clean = delta;
+      const clean = delta.replace(/<ctrl\d+>/gi, "");
       // Ignore stray punctuation or non-EN/HI script ASR hallucinations (e.g. Hangul/CJK noise)
       if (
         !clean.trim() ||

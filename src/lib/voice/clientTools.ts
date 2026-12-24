@@ -60,7 +60,8 @@ export function executeClientTool(
   }
 
   if (name === "fill_form_field") {
-    const fieldName = typeof args.fieldName === "string" ? args.fieldName.trim() : "";
+    const rawFieldName = typeof args.fieldName === "string" ? args.fieldName.trim() : "";
+    const fieldName = rawFieldName === "service" || rawFieldName === "serviceInterest" ? "product" : rawFieldName;
     const rawValue = typeof args.value === "string" ? args.value : String(args.value ?? "");
     const confirmedOverwrite = args.confirmedOverwrite === true;
 
