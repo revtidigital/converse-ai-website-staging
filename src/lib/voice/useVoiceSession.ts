@@ -238,9 +238,18 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const pendingContextUpdateRef = useRef<PageContextSnapshot | null>(null);
   const isAgentSpeakingRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
-  const activeBubbleRef = useRef<{ role: "user" | "assistant"; id: string } | null>(null);
+  const activeBubbleRef = useRef<{ role: "user" | "assistant"; id: string; text: string } | null>(
+    null,
+  );
   const lastUserSpeechAtRef = useRef<number>(0);
   const wasStreamingAudioRef = useRef<boolean>(false);
+
+  const flushActiveBubbleToMemory = useCallback(() => {
+    if (activeBubbleRef.current?.text.trim()) {
+      memoryRef.current.addTurn(activeBubbleRef.current.role, activeBubbleRef.current.text);
+    }
+    activeBubbleRef.current = null;
+  }, []);
 
   const appendTranscript = useCallback(
     (role: "user" | "assistant", delta: string, isFinal: boolean) => {
@@ -253,27 +262,31 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
         /^[.\s,!?]+$/.test(clean.trim()) ||
         /[\u0600-\u06FF\uAC00-\uD7AF\u3040-\u30FF\u4E00-\u9FFF]/.test(clean)
       ) {
-        if (isFinal) activeBubbleRef.current = null;
+        if (isFinal) flushActiveBubbleToMemory();
         return;
       }
 
       setMessages((prev) => {
         const current = activeBubbleRef.current;
         if (current && current.role === role) {
-          return prev.map((m) =>
-            m.id === current.id ? { ...m, text: `${m.text}${clean}` } : m,
-          );
+          const nextText = `${current.text}${clean}`;
+          current.text = nextText;
+          return prev.map((m) => (m.id === current.id ? { ...m, text: nextText } : m));
+        }
+        if (current?.text.trim()) {
+          memoryRef.current.addTurn(current.role, current.text);
         }
         const newId = `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        activeBubbleRef.current = { role, id: newId };
-        return [...prev, { id: newId, role, text: clean.trimStart() }];
+        const initialText = clean.trimStart();
+        activeBubbleRef.current = { role, id: newId, text: initialText };
+        return [...prev, { id: newId, role, text: initialText }];
       });
 
       if (isFinal) {
-        activeBubbleRef.current = null;
+        flushActiveBubbleToMemory();
       }
     },
-    [],
+    [flushActiveBubbleToMemory],
   );
 
   const flushPlaybackBuffer = useCallback(() => {
@@ -658,11 +671,10 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
           onAudioOutput: (pcmBase64, sampleRate) => playPcmChunk(pcmBase64, sampleRate),
           onInterrupted: () => flushPlaybackBuffer(),
           onTurnComplete: () => {
-            activeBubbleRef.current = null;
+            flushActiveBubbleToMemory();
           },
           onTranscriptDelta: (role, text, isFinal) => {
             appendTranscript(role, text, isFinal);
-            if (isFinal) memoryRef.current.addTurn(role, text);
           },
           onToolCall: (call) => {
             void handleToolCall(call);

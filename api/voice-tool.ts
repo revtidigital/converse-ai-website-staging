@@ -93,7 +93,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const { sessionId, closeToken, turnId, toolName, idempotencyKey, args } = parsed.data;
-    const isTextFallback = sessionId === "text-fallback" && closeToken === "text-fallback";
+    const isTextFallback =
+      sessionId === "text-fallback" &&
+      closeToken === "text-fallback" &&
+      (toolName === "search_knowledge_base" || toolName === "reason_and_calculate");
     if (!isTextFallback) {
       const session = await verifyAndTouchVoiceSession(sessionId, closeToken);
       if (!session) {
