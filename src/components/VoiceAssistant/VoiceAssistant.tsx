@@ -104,7 +104,7 @@ const VoiceAssistant: React.FC = () => {
                 : "Ready";
 
   return (
-    <div className="fixed bottom-36 right-6 z-50 flex max-h-[calc(100dvh-10rem)] flex-col items-end gap-3">
+    <div className="fixed bottom-36 right-6 z-[60] flex max-h-[calc(100dvh-14.5rem)] flex-col items-end gap-3">
       {/* 2.5s Cancelable Submission Pending Toast */}
       {pendingToast && (
         <div className="flex items-center gap-3 rounded-xl border border-violet-500/30 bg-white/95 px-4 py-2.5 text-sm shadow-xl backdrop-blur dark:bg-zinc-900/95">

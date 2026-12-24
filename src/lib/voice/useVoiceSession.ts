@@ -147,36 +147,98 @@ const DEVANAGARI_MATRAS: Record<string, string> = {
   "ॉ": "o", "ॅ": "e",
 };
 
+const DEVANAGARI_WORD_MAP: Record<string, string> = {
+  "कन्वर्स": "Converse",
+  "कन्वर्से": "Converse",
+  "एआई": "AI",
+  "ऑफिस": "office",
+  "आफिस": "office",
+  "लोकेटेड": "located",
+  "टाइमिंग": "timing",
+  "टाइमिंग्स": "timings",
+  "कांटेक्ट": "contact",
+  "कॉन्टैक्ट": "contact",
+  "क्लाइंट": "client",
+  "क्लाइंट्स": "clients",
+  "बिल्ड": "build",
+  "बिल्ट": "built",
+  "फाउंडेड": "founded",
+  "फाउंड": "found",
+  "व्हेन": "when",
+  "वाज़": "was",
+  "वाज": "was",
+  "एंड": "and",
+  "हाउ": "how",
+  "डज़": "does",
+  "डज": "does",
+  "एजेंटिक": "agentic",
+  "ऑटोमेशन": "automation",
+  "वर्क": "work",
+  "फास्ट": "fast",
+  "गो": "go",
+  "लाइव": "live",
+  "शेयर": "share",
+  "रियल": "real",
+  "केस": "case",
+  "स्टडी": "study",
+  "मैट्रिक्स": "metrics",
+  "मेट्रिक्स": "metrics",
+  "विद": "with",
+  "एजेंट": "agent",
+  "वॉइस": "voice",
+  "व्हाट्सएप": "WhatsApp",
+  "प्राइसिंग": "pricing",
+  "डेमो": "demo",
+  "फॉर्म": "form",
+  "फिल": "fill",
+  "सबमिट": "submit",
+  "सर्विस": "service",
+  "सर्विसेज": "services",
+  "कंपनी": "company",
+  "बिजनेस": "business",
+  "कैसे": "kaise",
+  "कहां": "kahan",
+  "कहाँ": "kahan",
+  "कौन": "kaun",
+  "क्या": "kya",
+  "कब": "kab",
+  "सकते": "sakte",
+  "सकती": "sakti",
+  "सकता": "sakta",
+};
+
 /**
  * Lightweight client-side Devanagari -> Roman (Hinglish) transliterator
  * so raw server ASR Devanagari text renders in readable Latin script without translating.
  */
 function transliterateDevanagariToRoman(input: string): string {
   if (!/[\u0900-\u097F]/.test(input)) return input;
-  let out = "";
-  const chars = Array.from(input);
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
-    const next = chars[i + 1];
-    if (DEVANAGARI_VOWELS[ch]) {
-      out += DEVANAGARI_VOWELS[ch];
-    } else if (DEVANAGARI_CONSONANTS[ch]) {
-      out += DEVANAGARI_CONSONANTS[ch];
-      if (next && DEVANAGARI_MATRAS[next] !== undefined) {
-        out += DEVANAGARI_MATRAS[next];
-        i++;
-      } else if (next && (DEVANAGARI_CONSONANTS[next] || DEVANAGARI_VOWELS[next])) {
-        out += "a";
+  const wordReplaced = input.replace(/[\u0900-\u097F]+/g, (word) => {
+    if (DEVANAGARI_WORD_MAP[word]) return DEVANAGARI_WORD_MAP[word];
+    let out = "";
+    const chars = Array.from(word);
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const next = chars[i + 1];
+      if (DEVANAGARI_VOWELS[ch]) {
+        out += DEVANAGARI_VOWELS[ch];
+      } else if (DEVANAGARI_CONSONANTS[ch]) {
+        out += DEVANAGARI_CONSONANTS[ch];
+        if (next && DEVANAGARI_MATRAS[next] !== undefined) {
+          out += DEVANAGARI_MATRAS[next];
+          i++;
+        } else if (next && (DEVANAGARI_CONSONANTS[next] || DEVANAGARI_VOWELS[next])) {
+          out += "a";
+        }
+      } else if (DEVANAGARI_MATRAS[ch] !== undefined) {
+        out += DEVANAGARI_MATRAS[ch];
+      } else {
+        out += ch;
       }
-    } else if (DEVANAGARI_MATRAS[ch] !== undefined) {
-      out += DEVANAGARI_MATRAS[ch];
-    } else if (ch === "।") {
-      out += ".";
-    } else {
-      out += ch;
     }
-  }
-  return out;
+    return out;
+  });
+  return wordReplaced.replace(/।/g, ".");
 }
 
 async function pickPreferredEarphoneMicId(): Promise<string | undefined> {
