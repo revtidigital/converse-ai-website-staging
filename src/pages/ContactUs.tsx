@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Helmet } from "react-helmet-async";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { voiceFormRegistry } from "@/lib/voice/formRegistry";
+import { PRODUCT_DROPDOWN_OPTIONS } from "@/lib/voice/siteIndex";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -88,6 +89,14 @@ const ContactUs = () => {
         { name: "name", label: "Full Name", type: "text", required: true, currentValue: formDataRef.current.name },
         { name: "email", label: "Email Address", type: "email", required: true, currentValue: formDataRef.current.email },
         { name: "phone", label: "Phone Number", type: "tel", currentValue: formDataRef.current.phone },
+        {
+          name: "product",
+          label: "Select Product",
+          type: "select",
+          required: true,
+          options: PRODUCT_DROPDOWN_OPTIONS,
+          currentValue: formDataRef.current.product,
+        },
         { name: "subject", label: "Subject", type: "text", currentValue: formDataRef.current.subject },
         { name: "message", label: "Message", type: "textarea", required: true, currentValue: formDataRef.current.message },
       ],
@@ -241,9 +250,13 @@ const ContactUs = () => {
                         Full Name *
                       </label>
                       <Input
+                        name="name"
                         placeholder="John Doe"
                         value={formData.name}
-                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                        onChange={(e) => {
+                          voiceFormRegistry.markManualEdit("name");
+                          setFormData({ ...formData, name: e.target.value });
+                        }}
                         maxLength={100}
                         className={`h-12 bg-white/50 border-muted focus:border-primary focus:ring-primary ${errors.name ? "border-destructive" : ""}`}
                       />

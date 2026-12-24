@@ -7,6 +7,19 @@ interface RouteMeta {
   formFields?: FormFieldSchema[];
 }
 
+export const PRODUCT_DROPDOWN_OPTIONS = [
+  "ai-voice-agents",
+  "ai-agent",
+  "services",
+  "conversational-ai-chatbot",
+  "whatsapp-ai-chatbot",
+  "live-chat",
+  "omni-channel",
+  "pre-chat-forms",
+  "whatsapp-marketing",
+  "other",
+];
+
 const BOOK_DEMO_FIELDS: FormFieldSchema[] = [
   { name: "name", label: "Full Name", type: "text", required: true },
   { name: "email", label: "Work Email", type: "email", required: true },
@@ -16,12 +29,7 @@ const BOOK_DEMO_FIELDS: FormFieldSchema[] = [
     label: "Service of Interest",
     type: "select",
     required: false,
-    options: [
-      "ai-voice-agents",
-      "whatsapp-ai-chatbot",
-      "conversational-ai-chatbot",
-      "services",
-    ],
+    options: PRODUCT_DROPDOWN_OPTIONS,
   },
   { name: "message", label: "Project Notes", type: "textarea", required: false },
 ];
@@ -30,6 +38,13 @@ const CONTACT_FIELDS: FormFieldSchema[] = [
   { name: "name", label: "Full Name", type: "text", required: true },
   { name: "email", label: "Email Address", type: "email", required: true },
   { name: "phone", label: "Phone Number", type: "tel", required: false },
+  {
+    name: "product",
+    label: "Select Product",
+    type: "select",
+    required: true,
+    options: PRODUCT_DROPDOWN_OPTIONS,
+  },
   { name: "subject", label: "Subject", type: "text", required: false },
   { name: "message", label: "Message", type: "textarea", required: true },
 ];

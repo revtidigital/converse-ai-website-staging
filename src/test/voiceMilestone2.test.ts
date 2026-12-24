@@ -106,4 +106,32 @@ describe("Milestone 2: Normalizer, Site Index & Client Tools", () => {
 
     unregister();
   });
+
+  it("normalizes dropdown labels to exact SelectItem values", () => {
+    const setFieldValue = vi.fn();
+    const snap = getPageContextSnapshot("/book-demo");
+    const productField = snap.formFields?.find((f) => f.name === "product");
+    expect(productField?.options).toContain("whatsapp-ai-chatbot");
+    expect(productField?.options).toContain("omni-channel");
+
+    const unregister = voiceFormRegistry.register({
+      formId: "dropdown-test",
+      getFields: () => snap.formFields || [],
+      setFieldValue,
+    });
+
+    const res = executeClientTool(
+      {
+        callId: "6",
+        turnId: "t4",
+        name: "fill_form_field",
+        args: { fieldName: "product", value: "WhatsApp AI Chatbot" },
+      },
+      { navigate: vi.fn() },
+    );
+    expect(res.ok).toBe(true);
+    expect(setFieldValue).toHaveBeenCalledWith("product", "whatsapp-ai-chatbot");
+
+    unregister();
+  });
 });

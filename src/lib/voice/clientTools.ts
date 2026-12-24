@@ -62,6 +62,38 @@ function normalizeFieldName(raw: string): string {
   return FIELD_ALIASES[key] || raw.trim();
 }
 
+const PRODUCT_VALUE_ALIASES: Record<string, string> = {
+  "ai voice agents": "ai-voice-agents",
+  "voice agents": "ai-voice-agents",
+  "voice agent": "ai-voice-agents",
+  "ai agent": "ai-agent",
+  "agentic ai": "services",
+  "agentic automation": "services",
+  "conversational ai chatbot": "conversational-ai-chatbot",
+  "ai chatbot": "conversational-ai-chatbot",
+  chatbot: "conversational-ai-chatbot",
+  "whatsapp ai chatbot": "whatsapp-ai-chatbot",
+  "whatsapp chatbot": "whatsapp-ai-chatbot",
+  "live chat": "live-chat",
+  "omni channel": "omni-channel",
+  omnichannel: "omni-channel",
+  "pre-chat forms": "pre-chat-forms",
+  "pre chat forms": "pre-chat-forms",
+  "whatsapp marketing": "whatsapp-marketing",
+  other: "other",
+};
+
+function normalizeSelectValue(raw: string, options?: string[]): string {
+  const trimmed = raw.trim();
+  const lower = trimmed.toLowerCase();
+  if (options?.includes(trimmed)) return trimmed;
+  if (options?.includes(lower)) return lower;
+  if (PRODUCT_VALUE_ALIASES[lower]) return PRODUCT_VALUE_ALIASES[lower];
+  const slug = lower.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  if (options?.includes(slug)) return slug;
+  return trimmed;
+}
+
 export function executeClientTool(
   call: VoiceToolCall,
   ctx: ClientToolContext,
@@ -122,6 +154,10 @@ export function executeClientTool(
       if (!res.success) validationError = res.error.errors[0]?.message || "Invalid phone";
     } else if (fieldName.toLowerCase().includes("budget")) {
       normalized = normalizeIndianBudget(rawValue);
+    } else if (fieldType === "select") {
+      normalized = normalizeSelectValue(rawValue, schema?.options);
+      const res = NonEmptyTextSchema.safeParse(normalized);
+      if (!res.success) validationError = res.error.errors[0]?.message || "Empty value";
     } else {
       const res = NonEmptyTextSchema.safeParse(normalized);
       if (!res.success) validationError = res.error.errors[0]?.message || "Empty value";

@@ -57,9 +57,12 @@ const VoiceAssistant: React.FC = () => {
   });
 
   useEffect(() => {
-    notifyRouteChange(
-      getPageContextSnapshot(location.pathname, voiceFormRegistry.getFieldsSnapshot()),
-    );
+    const timer = setTimeout(() => {
+      notifyRouteChange(
+        getPageContextSnapshot(location.pathname, voiceFormRegistry.getFieldsSnapshot()),
+      );
+    }, 50);
+    return () => clearTimeout(timer);
   }, [location.pathname, notifyRouteChange]);
 
   useEffect(() => {
