@@ -303,6 +303,17 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
     );
   }
 
+  sendAudioStreamEnd(): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
+    this.ws.send(
+      JSON.stringify({
+        realtimeInput: {
+          audioStreamEnd: true,
+        },
+      }),
+    );
+  }
+
   sendText(text: string): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN || !this.setupComplete) return;
     this.ws.send(

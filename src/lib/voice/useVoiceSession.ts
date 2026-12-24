@@ -240,6 +240,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const isPausedRef = useRef<boolean>(false);
   const activeBubbleRef = useRef<{ role: "user" | "assistant"; id: string } | null>(null);
   const lastUserSpeechAtRef = useRef<number>(0);
+  const wasStreamingAudioRef = useRef<boolean>(false);
 
   const appendTranscript = useCallback(
     (role: "user" | "assistant", delta: string, isFinal: boolean) => {
@@ -716,12 +717,17 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
           if (frameActive) {
             lastUserSpeechAtRef.current = now;
           }
-          const withinHangover = now - lastUserSpeechAtRef.current < 650;
+          const withinHangover = now - lastUserSpeechAtRef.current < 450;
           setIsUserSpeaking(frameActive);
           watchdog.setUserSpeaking(frameActive);
           if (!frameActive && !withinHangover) {
+            if (wasStreamingAudioRef.current) {
+              wasStreamingAudioRef.current = false;
+              manager.sendAudioStreamEnd();
+            }
             return;
           }
+          wasStreamingAudioRef.current = true;
           if (frameActive) obsRef.current?.markUserTurnEnd();
           manager.sendAudio(base64, turnIdRef.current);
         };

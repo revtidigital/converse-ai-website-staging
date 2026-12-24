@@ -180,6 +180,10 @@ export class VoiceTransportManager {
     this.adapter.sendAudio(pcm16Base64, turnId);
   }
 
+  sendAudioStreamEnd(): void {
+    this.adapter.sendAudioStreamEnd();
+  }
+
   sendText(text: string): void {
     this.adapter.sendText(text);
   }
