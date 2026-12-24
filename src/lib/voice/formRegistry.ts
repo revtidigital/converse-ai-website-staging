@@ -5,6 +5,7 @@ export interface RegisteredFormHandler {
   getFields: () => FormFieldSchema[];
   setFieldValue: (fieldName: string, value: string) => void;
   submitForm?: () => Promise<void> | void;
+  onVoiceSubmitted?: () => void;
 }
 
 /**
@@ -72,6 +73,10 @@ class VoiceFormRegistry {
     if (!this.activeHandler?.submitForm) return false;
     await this.activeHandler.submitForm();
     return true;
+  }
+
+  markSubmittedByVoice(): void {
+    this.activeHandler?.onVoiceSubmitted?.();
   }
 }
 

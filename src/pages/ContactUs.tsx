@@ -106,6 +106,13 @@ const ContactUs = () => {
           [fieldName]: value,
         }));
       },
+      onVoiceSubmitted: () => {
+        setFormData((prev) => ({ ...prev, agreeToTerms: true }));
+        toast({
+          title: "Message Sent!",
+          description: "We've received your inquiry and will get back to you shortly.",
+        });
+      },
     });
   }, []);
 

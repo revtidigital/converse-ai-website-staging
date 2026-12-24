@@ -45,6 +45,13 @@ export default function HeroCallBackForm() {
         else if (fieldName === "email") setEmail(value);
         else if (fieldName === "message") setComment(value);
       },
+      onVoiceSubmitted: () => {
+        setIsSubmitted(true);
+        toast({
+          title: "Call Back Requested!",
+          description: "Our AI specialist will reach out to you within 15 minutes.",
+        });
+      },
     });
   }, []);
 

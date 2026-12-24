@@ -597,6 +597,9 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
           obsRef.current?.increment("staleToolDiscards");
           return;
         }
+        if (result.ok && call.name === "submit_lead") {
+          voiceFormRegistry.markSubmittedByVoice();
+        }
         transportRef.current?.sendToolResult(result);
       } finally {
         watchdogRef.current?.setToolBusy(false);

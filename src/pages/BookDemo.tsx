@@ -99,6 +99,7 @@ const BookDemo = () => {
           name: "product",
           label: "Service of Interest",
           type: "select",
+          required: true,
           options: PRODUCT_DROPDOWN_OPTIONS,
           currentValue: formDataRef.current.product,
         },
@@ -109,6 +110,14 @@ const BookDemo = () => {
           ...prev,
           [fieldName]: value,
         }));
+      },
+      onVoiceSubmitted: () => {
+        setFormData((prev) => ({ ...prev, agreeToTerms: true }));
+        setFormSubmitted(true);
+        toast({
+          title: "Details submitted!",
+          description: "Now pick your preferred time slot on the calendar below.",
+        });
       },
     });
   }, []);

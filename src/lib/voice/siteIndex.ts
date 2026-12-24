@@ -28,7 +28,7 @@ const BOOK_DEMO_FIELDS: FormFieldSchema[] = [
     name: "product",
     label: "Service of Interest",
     type: "select",
-    required: false,
+    required: true,
     options: PRODUCT_DROPDOWN_OPTIONS,
   },
   { name: "message", label: "Project Notes", type: "textarea", required: false },
