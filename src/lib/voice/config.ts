@@ -6,7 +6,7 @@
 export const VOICE_CONFIG = {
   // Provider & Model
   PROVIDER: "gemini-live" as const,
-  GEMINI_LIVE_MODEL: "models/gemini-3.1-flash-live-preview",
+  GEMINI_LIVE_MODEL: "models/gemini-4-live",
   GEMINI_WS_BASE:
     "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained",
 

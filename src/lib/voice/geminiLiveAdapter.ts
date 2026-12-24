@@ -45,9 +45,9 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
             model: params.model,
             generationConfig: {
               responseModalities: ["AUDIO"],
-              thinkingConfig: {
-                thinkingBudget: 0,
-              },
+              thinkingConfig: params.model.includes("gemini-4")
+                ? { thinkingLevel: "minimal" }
+                : { thinkingBudget: 0 },
               speechConfig: {
                 voiceConfig: {
                   prebuiltVoiceConfig: {
