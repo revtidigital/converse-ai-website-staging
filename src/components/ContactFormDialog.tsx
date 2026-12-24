@@ -1,4 +1,6 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { voiceFormRegistry } from "@/lib/voice/formRegistry";
+import { PRODUCT_DROPDOWN_OPTIONS } from "@/lib/voice/siteIndex";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Dialog,
@@ -45,6 +47,26 @@ const ContactFormDialog = ({ children }: ContactFormDialogProps) => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const capturePartialLead = usePartialLeadCapture("Partial Lead – Popup Form");
   const hasStartedForm = useRef(false);
+  const formDataRef = useRef(formData);
+  formDataRef.current = formData;
+
+  useEffect(() => {
+    if (!open) return;
+    return voiceFormRegistry.register({
+      formId: "contact-form-dialog",
+      getFields: () => [
+        { name: "name", label: "Full Name", type: "text", required: true, currentValue: formDataRef.current.name },
+        { name: "email", label: "Email Address", type: "email", required: true, currentValue: formDataRef.current.email },
+        { name: "phone", label: "Phone Number", type: "tel", required: true, currentValue: formDataRef.current.phone },
+        { name: "product", label: "Select Product", type: "select", options: PRODUCT_DROPDOWN_OPTIONS, currentValue: formDataRef.current.product },
+        { name: "subject", label: "Subject", type: "text", currentValue: formDataRef.current.subject },
+        { name: "message", label: "Message", type: "textarea", required: true, currentValue: formDataRef.current.message },
+      ],
+      setFieldValue: (fieldName, value) => {
+        setFormData((prev) => ({ ...prev, [fieldName]: value }));
+      },
+    });
+  }, [open]);
   const { toast } = useToast();
   const navigate = useNavigate();
 

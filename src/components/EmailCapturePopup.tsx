@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import { useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Mail, Sparkles, CheckCircle2, ArrowRight, Loader2, ShieldCheck } from "lucide-react";
@@ -29,6 +30,21 @@ export const EmailCapturePopup: React.FC = () => {
   const location = useLocation();
   const { toast } = useToast();
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const emailRef = useRef(email);
+  emailRef.current = email;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    return voiceFormRegistry.register({
+      formId: "email-capture-popup-form",
+      getFields: () => [
+        { name: "email", label: "Work Email", type: "email", required: true, currentValue: emailRef.current },
+      ],
+      setFieldValue: (fieldName, value) => {
+        if (fieldName === "email") setEmail(value);
+      },
+    });
+  }, [isOpen]);
 
   // Check eligibility and schedule 10-second timer
   useEffect(() => {

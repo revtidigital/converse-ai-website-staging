@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import {
   Dialog,
   DialogContent,
@@ -135,6 +136,30 @@ export const BookDemoModal: React.FC<BookDemoModalProps> = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+
+  const modalRef = useRef({ fullName, email, phone, selectedPlan, message, demoDate, demoTime, thoughts });
+  modalRef.current = { fullName, email, phone, selectedPlan, message, demoDate, demoTime, thoughts };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    return voiceFormRegistry.register({
+      formId: "book-demo-modal-form",
+      getFields: () => [
+        { name: "name", label: "Full Name", type: "text", required: true, currentValue: modalRef.current.fullName },
+        { name: "email", label: "Work Email", type: "email", required: true, currentValue: modalRef.current.email },
+        { name: "phone", label: "Phone Number", type: "tel", required: true, currentValue: modalRef.current.phone },
+        { name: "product", label: "Plan", type: "select", options: ["Engage", "Grow", "Scale", "Unsure"], currentValue: modalRef.current.selectedPlan },
+        { name: "message", label: "Message", type: "textarea", currentValue: modalRef.current.message },
+      ],
+      setFieldValue: (fieldName, value) => {
+        if (fieldName === "name") setFullName(value);
+        else if (fieldName === "email") setEmail(value);
+        else if (fieldName === "phone") setPhone(value);
+        else if (fieldName === "product") setSelectedPlan(value);
+        else if (fieldName === "message") setMessage(value);
+      },
+    });
+  }, [isOpen]);
 
   useEffect(() => {
     if (initialPlan) {
