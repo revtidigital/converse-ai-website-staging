@@ -30,6 +30,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       sessionId: parsed.sessionId,
       closeToken: parsed.closeToken,
       audioSecondsUsed: parsed.audioSecondsUsed,
+      rollingSummary: parsed.rollingSummary,
+      kvEntities: parsed.kvEntities,
+      transcriptRedacted: parsed.transcriptRedacted,
+      metrics: parsed.metrics as unknown as Record<string, unknown> | undefined,
     });
 
     if (!closed) {

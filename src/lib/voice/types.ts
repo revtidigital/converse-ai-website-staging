@@ -97,6 +97,10 @@ export interface VoiceCloseRequest {
     | "quota_cutoff"
     | "error";
   audioSecondsUsed?: number;
+  rollingSummary?: string;
+  kvEntities?: StructuredKVEntities;
+  transcriptRedacted?: Array<{ role: "user" | "assistant"; text: string }>;
+  metrics?: VoiceObservabilityMetrics;
 }
 
 export interface VoiceToolCall {

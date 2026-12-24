@@ -7,7 +7,7 @@ import { voiceFormRegistry } from "./formRegistry";
 import { VOICE_CONFIG } from "./config";
 import { detectVoiceLocale, getGreetingText } from "./greeting";
 import { DualMemoryManager } from "./memoryManager";
-import { VoiceObservabilityTracker } from "./observability";
+import { maskPiiText, redactPiiObject, VoiceObservabilityTracker } from "./observability";
 import { VoiceTransportManager } from "./transport";
 import type {
   PageContextSnapshot,
@@ -236,6 +236,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const [isUserSpeaking, setIsUserSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [messages, setMessages] = useState<VoiceChatMessage[]>([]);
+  const messagesRef = useRef<VoiceChatMessage[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingToast, setPendingToast] = useState<PendingToastState | null>(null);
   const [availableMics, setAvailableMics] = useState<MicDeviceOption[]>([]);
@@ -298,7 +299,9 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
         if (current && current.role === role) {
           const nextText = `${current.text}${clean}`;
           current.text = nextText;
-          return prev.map((m) => (m.id === current.id ? { ...m, text: nextText } : m));
+          const next = prev.map((m) => (m.id === current.id ? { ...m, text: nextText } : m));
+          messagesRef.current = next;
+          return next;
         }
         if (current?.text.trim()) {
           memoryRef.current.addTurn(current.role, current.text);
@@ -306,7 +309,9 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
         const newId = `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         const initialText = clean.trimStart();
         activeBubbleRef.current = { role, id: newId, text: initialText };
-        return [...prev, { id: newId, role, text: initialText }];
+        const next = [...prev, { id: newId, role, text: initialText }];
+        messagesRef.current = next;
+        return next;
       });
 
       if (isFinal) {
@@ -400,11 +405,22 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       if (meta) {
         const audioSecondsUsed = Math.round((Date.now() - meta.startedAt) / 1000);
         const metrics = obsRef.current?.getSafeSnapshot(audioSecondsUsed);
+        const rollingSummary = maskPiiText(memoryRef.current.getRollingSummary());
+        const kvEntities = redactPiiObject(
+          memoryRef.current.getEntities() as Record<string, unknown>,
+        );
+        const transcriptRedacted = messagesRef.current.map((m) => ({
+          role: m.role,
+          text: maskPiiText(m.text),
+        }));
         const payload = JSON.stringify({
           sessionId: meta.sessionId,
           closeToken: meta.closeToken,
           reason,
           audioSecondsUsed,
+          rollingSummary,
+          kvEntities,
+          transcriptRedacted,
           metrics,
         });
         if (useBeacon && typeof navigator !== "undefined" && navigator.sendBeacon) {
@@ -529,6 +545,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
     if (typeof window === "undefined") return;
     setErrorMessage(null);
     setMessages([]);
+    messagesRef.current = [];
     activeBubbleRef.current = null;
     setStatus("unlocking");
 

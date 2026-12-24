@@ -325,6 +325,10 @@ export async function closeStoredVoiceSession(params: {
   sessionId: string;
   closeToken: string;
   audioSecondsUsed?: number;
+  rollingSummary?: string;
+  kvEntities?: Record<string, unknown>;
+  transcriptRedacted?: Array<{ role: string; text: string }>;
+  metrics?: Record<string, unknown>;
 }): Promise<boolean> {
   const signed = verifySignedCloseToken(params.sessionId, params.closeToken);
   const tokenHash = hashValue(params.closeToken);
@@ -343,7 +347,14 @@ export async function closeStoredVoiceSession(params: {
     if (data) {
       await sb
         .from("voice_sessions")
-        .update({ status: "closed", audio_seconds_used: seconds })
+        .update({
+          status: "closed",
+          audio_seconds_used: seconds,
+          ...(params.rollingSummary ? { rolling_summary: params.rollingSummary } : {}),
+          ...(params.kvEntities ? { kv_entities: params.kvEntities } : {}),
+          ...(params.transcriptRedacted ? { transcript_redacted: params.transcriptRedacted } : {}),
+          ...(params.metrics ? { metrics: params.metrics } : {}),
+        })
         .eq("session_id", params.sessionId);
 
       if (seconds > 0) {
