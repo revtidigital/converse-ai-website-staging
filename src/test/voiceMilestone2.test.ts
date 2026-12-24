@@ -144,6 +144,19 @@ describe("Milestone 2: Normalizer, Site Index & Client Tools", () => {
     expect(res2.ok).toBe(true);
     expect(setFieldValue).toHaveBeenCalledWith("product", "services");
 
+    const navMock = vi.fn();
+    const navRes = executeClientTool(
+      {
+        callId: "8",
+        turnId: "t6",
+        name: "navigate_to",
+        args: { path: "/#voice-demos" },
+      },
+      { navigate: navMock },
+    );
+    expect(navRes.ok).toBe(true);
+    expect(navMock).toHaveBeenCalledWith("/");
+
     unregister();
   });
 });

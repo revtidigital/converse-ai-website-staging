@@ -893,7 +893,7 @@ export default function SarvamVoiceDemoSection() {
   };
 
   return (
-    <section className="py-20 relative overflow-hidden bg-gradient-to-b from-background via-secondary/20 to-background border-y border-border/60">
+    <section id="voice-demos" className="py-20 relative overflow-hidden bg-gradient-to-b from-background via-secondary/20 to-background border-y border-border/60">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-14">

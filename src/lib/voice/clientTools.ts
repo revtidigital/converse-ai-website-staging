@@ -149,12 +149,28 @@ export function executeClientTool(
   const { callId, turnId, name, args } = call;
 
   if (name === "navigate_to") {
-    const path = typeof args.path === "string" ? args.path.trim() : "";
-    if (!path.startsWith("/")) {
+    const rawPath = typeof args.path === "string" ? args.path.trim() : "";
+    if (!rawPath.startsWith("/")) {
       return { callId, turnId, ok: false, error: "Invalid route path" };
     }
-    ctx.navigate(path);
-    return { callId, turnId, ok: true, data: { navigatedTo: path } };
+    const [routePath, hash] = rawPath.split("#");
+    ctx.navigate(routePath || "/");
+    if (hash && typeof document !== "undefined") {
+      let attempts = 0;
+      const tryScroll = () => {
+        const targetEl = document.getElementById(hash);
+        if (targetEl) {
+          targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
+        if (attempts < 12) {
+          attempts += 1;
+          setTimeout(tryScroll, 60);
+        }
+      };
+      setTimeout(tryScroll, 80);
+    }
+    return { callId, turnId, ok: true, data: { navigatedTo: rawPath } };
   }
 
   if (name === "highlight_element") {
