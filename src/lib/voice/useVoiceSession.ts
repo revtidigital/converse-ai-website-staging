@@ -16,7 +16,43 @@ import type {
 } from "./types";
 import { SilenceWatchdog } from "./watchdog";
 
-function downsampleAndEncodePcm16(
+function encodeInt16ToBase64(pcm16: Int16Array): string {
+  const bytes = new Uint8Array(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function downsampleInt16Buffer(
+  buffer: ArrayBuffer,
+  fromRate: number,
+  toRate: number,
+): { base64: string; rms: number } {
+  const input = new Int16Array(buffer);
+  let sumSq = 0;
+  for (let i = 0; i < input.length; i++) {
+    const norm = input[i] / 0x8000;
+    sumSq += norm * norm;
+  }
+  const rms = Math.sqrt(sumSq / Math.max(1, input.length));
+
+  const ratio = fromRate / toRate;
+  if (ratio <= 1) {
+    return { base64: encodeInt16ToBase64(input), rms };
+  }
+
+  const outLength = Math.floor(input.length / ratio);
+  const out = new Int16Array(outLength);
+  for (let i = 0; i < outLength; i++) {
+    const idx = Math.min(input.length - 1, Math.floor(i * ratio));
+    out[i] = input[idx];
+  }
+  return { base64: encodeInt16ToBase64(out), rms };
+}
+
+function downsampleFloat32ToPcm16Base64(
   float32: Float32Array,
   fromRate: number,
   toRate: number,
@@ -36,13 +72,7 @@ function downsampleAndEncodePcm16(
     const s = Math.max(-1, Math.min(1, float32[srcIdx]));
     pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
   }
-
-  const bytes = new Uint8Array(pcm16.buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return { base64: btoa(binary), rms };
+  return { base64: encodeInt16ToBase64(pcm16), rms };
 }
 
 function pcm16Base64ToFloat32(base64: string): Float32Array {
@@ -57,6 +87,12 @@ function pcm16Base64ToFloat32(base64: string): Float32Array {
     out[i] = pcm16[i] / 0x8000;
   }
   return out;
+}
+
+export interface VoiceChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
 }
 
 export interface PendingToastState {
@@ -75,7 +111,8 @@ const CLIENT_TOOLS = new Set(["fill_form_field", "navigate_to", "highlight_eleme
 export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const [status, setStatus] = useState<VoiceConnectionStatus>("idle");
   const [isAgentSpeaking, setIsAgentSpeaking] = useState(false);
-  const [transcriptPreview, setTranscriptPreview] = useState<string>("");
+  const [isUserSpeaking, setIsUserSpeaking] = useState(false);
+  const [messages, setMessages] = useState<VoiceChatMessage[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [pendingToast, setPendingToast] = useState<PendingToastState | null>(null);
 
@@ -84,7 +121,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const nextPlayTimeRef = useRef<number>(0);
   const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
   const micStreamRef = useRef<MediaStream | null>(null);
-  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const captureNodeRef = useRef<AudioNode | null>(null);
   const transportRef = useRef<VoiceTransportManager | null>(null);
   const bargeInRef = useRef<BargeInController | null>(null);
   const watchdogRef = useRef<SilenceWatchdog | null>(null);
@@ -99,6 +136,31 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const turnIdRef = useRef<string>("turn-0");
   const pendingContextUpdateRef = useRef<PageContextSnapshot | null>(null);
   const isAgentSpeakingRef = useRef<boolean>(false);
+  const activeBubbleRef = useRef<{ role: "user" | "assistant"; id: string } | null>(null);
+
+  const appendTranscript = useCallback(
+    (role: "user" | "assistant", delta: string, isFinal: boolean) => {
+      const clean = delta;
+      if (!clean.trim()) return;
+
+      setMessages((prev) => {
+        const current = activeBubbleRef.current;
+        if (current && current.role === role) {
+          return prev.map((m) =>
+            m.id === current.id ? { ...m, text: `${m.text}${clean}` } : m,
+          );
+        }
+        const newId = `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        activeBubbleRef.current = { role, id: newId };
+        return [...prev, { id: newId, role, text: clean.trimStart() }];
+      });
+
+      if (isFinal) {
+        activeBubbleRef.current = null;
+      }
+    },
+    [],
+  );
 
   const flushPlaybackBuffer = useCallback(() => {
     for (const src of activeSourcesRef.current) {
@@ -144,8 +206,8 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       bargeInRef.current?.dispose();
       bargeInRef.current = null;
 
-      processorRef.current?.disconnect();
-      processorRef.current = null;
+      captureNodeRef.current?.disconnect();
+      captureNodeRef.current = null;
 
       micStreamRef.current?.getTracks().forEach((t) => t.stop());
       micStreamRef.current = null;
@@ -153,6 +215,8 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       tabLockRef.current?.release();
       tabLockRef.current = null;
       setPendingToast(null);
+      setIsUserSpeaking(false);
+      activeBubbleRef.current = null;
 
       const meta = sessionMetaRef.current;
       sessionMetaRef.current = null;
@@ -270,13 +334,11 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
     [opts.navigate],
   );
 
-  /**
-   * Must be called directly inside a user click/tap handler so iOS Safari
-   * and mobile browsers unlock AudioContext synchronously before async fetch.
-   */
   const startSession = useCallback(async () => {
     if (typeof window === "undefined") return;
     setErrorMessage(null);
+    setMessages([]);
+    activeBubbleRef.current = null;
     setStatus("unlocking");
 
     const ctx = unlockAudioContextSync(audioCtxRef.current);
@@ -427,8 +489,11 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
           },
           onAudioOutput: (pcmBase64, sampleRate) => playPcmChunk(pcmBase64, sampleRate),
           onInterrupted: () => flushPlaybackBuffer(),
+          onTurnComplete: () => {
+            activeBubbleRef.current = null;
+          },
           onTranscriptDelta: (role, text, isFinal) => {
-            setTranscriptPreview(text);
+            appendTranscript(role, text, isFinal);
             if (isFinal) memoryRef.current.addTurn(role, text);
           },
           onToolCall: (call) => {
@@ -445,35 +510,63 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       manager.injectTurnZeroGreeting(greetingText);
       memoryRef.current.addTurn("assistant", greetingText);
 
+      // Prefer off-main-thread AudioWorkletNode (/pcm-processor.js) to avoid deprecation warnings
       if (ctx) {
         const source = ctx.createMediaStreamSource(stream);
-        const processor = ctx.createScriptProcessor(2048, 1, 1);
         const muteGain = ctx.createGain();
         muteGain.gain.value = 0;
 
-        processor.onaudioprocess = (ev) => {
-          const inputData = ev.inputBuffer.getChannelData(0);
-          const { base64, rms } = downsampleAndEncodePcm16(
-            inputData,
-            ctx.sampleRate,
-            VOICE_CONFIG.INPUT_SAMPLE_RATE,
-          );
+        const handleAudioFrame = (base64: string, rms: number) => {
           const speaking = bargeIn.processMicEnergy(rms);
+          setIsUserSpeaking(speaking);
           watchdog.setUserSpeaking(speaking);
           if (speaking) obsRef.current?.markUserTurnEnd();
           manager.sendAudio(base64, turnIdRef.current);
         };
+
+        if (ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+          try {
+            await ctx.audioWorklet.addModule("/pcm-processor.js");
+            const worklet = new AudioWorkletNode(ctx, "pcm-processor");
+            worklet.port.onmessage = (ev: MessageEvent<ArrayBuffer>) => {
+              const { base64, rms } = downsampleInt16Buffer(
+                ev.data,
+                ctx.sampleRate,
+                VOICE_CONFIG.INPUT_SAMPLE_RATE,
+              );
+              handleAudioFrame(base64, rms);
+            };
+            source.connect(worklet);
+            worklet.connect(muteGain);
+            muteGain.connect(ctx.destination);
+            captureNodeRef.current = worklet;
+            return;
+          } catch {
+            // Fall back to ScriptProcessorNode if AudioWorklet fails to load
+          }
+        }
+
+        const processor = ctx.createScriptProcessor(2048, 1, 1);
+        processor.onaudioprocess = (ev) => {
+          const inputData = ev.inputBuffer.getChannelData(0);
+          const { base64, rms } = downsampleFloat32ToPcm16Base64(
+            inputData,
+            ctx.sampleRate,
+            VOICE_CONFIG.INPUT_SAMPLE_RATE,
+          );
+          handleAudioFrame(base64, rms);
+        };
         source.connect(processor);
         processor.connect(muteGain);
         muteGain.connect(ctx.destination);
-        processorRef.current = processor;
+        captureNodeRef.current = processor;
       }
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Failed to start voice session");
       setStatus("error");
       await stopSession("error");
     }
-  }, [flushPlaybackBuffer, handleToolCall, opts, playPcmChunk, stopSession]);
+  }, [appendTranscript, flushPlaybackBuffer, handleToolCall, opts, playPcmChunk, stopSession]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -519,7 +612,8 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   return {
     status,
     isAgentSpeaking,
-    transcriptPreview,
+    isUserSpeaking,
+    messages,
     errorMessage,
     pendingToast,
     startSession,

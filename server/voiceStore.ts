@@ -326,6 +326,7 @@ export async function closeStoredVoiceSession(params: {
   closeToken: string;
   audioSecondsUsed?: number;
 }): Promise<boolean> {
+  const signed = verifySignedCloseToken(params.sessionId, params.closeToken);
   const tokenHash = hashValue(params.closeToken);
   const seconds = Math.max(0, Math.round(params.audioSecondsUsed ?? 0));
   const day = todayUtc();
@@ -339,42 +340,46 @@ export async function closeStoredVoiceSession(params: {
       .eq("close_token_hash", tokenHash)
       .maybeSingle();
 
-    if (!data) return false;
+    if (data) {
+      await sb
+        .from("voice_sessions")
+        .update({ status: "closed", audio_seconds_used: seconds })
+        .eq("session_id", params.sessionId);
 
-    await sb
-      .from("voice_sessions")
-      .update({ status: "closed", audio_seconds_used: seconds })
-      .eq("session_id", params.sessionId);
+      if (seconds > 0) {
+        const { data: existingQuota } = await sb
+          .from("voice_daily_quotas")
+          .select("audio_seconds_used")
+          .eq("ip_hash", data.ip_hash)
+          .eq("day_utc", day)
+          .maybeSingle();
+
+        const nextSeconds = (existingQuota?.audio_seconds_used ?? 0) + seconds;
+        await sb.from("voice_daily_quotas").upsert({
+          ip_hash: data.ip_hash,
+          day_utc: day,
+          audio_seconds_used: nextSeconds,
+        });
+      }
+      return true;
+    }
+  }
+
+  const s = localSessions.get(params.sessionId);
+  if (s && s.closeTokenHash === tokenHash) {
+    s.status = "closed";
+    s.audioSecondsUsed = seconds;
 
     if (seconds > 0) {
-      const { data: existingQuota } = await sb
-        .from("voice_daily_quotas")
-        .select("audio_seconds_used")
-        .eq("ip_hash", data.ip_hash)
-        .eq("day_utc", day)
-        .maybeSingle();
-
-      const nextSeconds = (existingQuota?.audio_seconds_used ?? 0) + seconds;
-      await sb.from("voice_daily_quotas").upsert({
-        ip_hash: data.ip_hash,
-        day_utc: day,
-        audio_seconds_used: nextSeconds,
-      });
+      const prev = localDailySeconds.get(s.ipHash);
+      const base = prev && prev.day === day ? prev.seconds : 0;
+      localDailySeconds.set(s.ipHash, { day, seconds: base + seconds });
     }
     return true;
   }
 
-  const s = localSessions.get(params.sessionId);
-  if (!s || s.closeTokenHash !== tokenHash) return false;
-  s.status = "closed";
-  s.audioSecondsUsed = seconds;
-
-  if (seconds > 0) {
-    const prev = localDailySeconds.get(s.ipHash);
-    const base = prev && prev.day === day ? prev.seconds : 0;
-    localDailySeconds.set(s.ipHash, { day, seconds: base + seconds });
-  }
-  return true;
+  // Stateless HMAC fallback across separate Vercel serverless containers
+  return signed.valid;
 }
 
 /**

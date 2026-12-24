@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Mic, MicOff, PhoneOff, Play, Send, X } from "lucide-react";
+import { Mic, MicOff, PhoneOff, Play, Send, Sparkles, X } from "lucide-react";
 import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import { buildCompactSiteIndex, getPageContextSnapshot } from "@/lib/voice/siteIndex";
 import { useVoiceSession } from "@/lib/voice/useVoiceSession";
@@ -10,7 +10,10 @@ const VoiceAssistant: React.FC = () => {
   const navigate = useNavigate();
   const [panelOpen, setPanelOpen] = useState(false);
   const [textInput, setTextInput] = useState("");
-  const [fallbackReply, setFallbackReply] = useState<string | null>(null);
+  const [fallbackMessages, setFallbackMessages] = useState<
+    Array<{ id: string; role: "user" | "assistant"; text: string }>
+  >([]);
+  const scrollEndRef = useRef<HTMLDivElement | null>(null);
 
   const systemInstruction = useMemo(() => {
     const siteIndex = buildCompactSiteIndex();
@@ -29,7 +32,8 @@ const VoiceAssistant: React.FC = () => {
   const {
     status,
     isAgentSpeaking,
-    transcriptPreview,
+    isUserSpeaking,
+    messages,
     errorMessage,
     pendingToast,
     startSession,
@@ -42,12 +46,17 @@ const VoiceAssistant: React.FC = () => {
     navigate: (path) => navigate(path),
   });
 
-  // Sync route changes at next turn boundary
   useEffect(() => {
     notifyRouteChange(
       getPageContextSnapshot(location.pathname, voiceFormRegistry.getFieldsSnapshot()),
     );
   }, [location.pathname, notifyRouteChange]);
+
+  const displayedMessages = status === "text_fallback" ? fallbackMessages : messages;
+
+  useEffect(() => {
+    scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [displayedMessages.length]);
 
   const isActive = status !== "idle" && status !== "closed";
 
@@ -65,7 +74,10 @@ const VoiceAssistant: React.FC = () => {
     const q = textInput.trim();
     if (!q) return;
     setTextInput("");
-    setFallbackReply("Thinking...");
+    setFallbackMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}`, role: "user", text: q },
+    ]);
     try {
       const resp = await fetch("/api/voice-tool", {
         method: "POST",
@@ -82,53 +94,66 @@ const VoiceAssistant: React.FC = () => {
         data?: { answer?: string };
         error?: string;
       };
-      setFallbackReply(json.data?.answer || json.error || "Please try again or book a demo.");
+      setFallbackMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          text: json.data?.answer || json.error || "Please try again or book a demo.",
+        },
+      ]);
     } catch {
-      setFallbackReply("Connection issue. Please try again.");
+      setFallbackMessages((prev) => [
+        ...prev,
+        { id: `a-${Date.now()}`, role: "assistant", text: "Connection issue. Please try again." },
+      ]);
     }
   };
 
+  const statusLabel =
+    status === "connected"
+      ? isAgentSpeaking
+        ? "Converse AI Speaking..."
+        : isUserSpeaking
+          ? "Hearing you..."
+          : "Listening · Transcript active"
+      : status === "paused_os_interrupt"
+        ? "Paused (OS Audio Interrupt)"
+        : status === "text_fallback"
+          ? "Text Fallback Mode"
+          : status === "connecting" || status === "unlocking"
+            ? "Connecting to Converse AI..."
+            : status === "reconnecting"
+              ? "Reconnecting..."
+              : "Ready";
+
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-2">
+    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
       {/* 2.5s Cancelable Submission Pending Toast */}
       {pendingToast && (
-        <div className="flex items-center gap-3 rounded-xl border border-amber-500/40 bg-background/95 px-4 py-2.5 text-sm shadow-lg backdrop-blur">
-          <span>{pendingToast.summary}</span>
+        <div className="flex items-center gap-3 rounded-xl border border-violet-500/30 bg-white/95 px-4 py-2.5 text-sm shadow-xl backdrop-blur dark:bg-zinc-900/95">
+          <span className="text-foreground">{pendingToast.summary}</span>
           <button
             type="button"
             onClick={pendingToast.cancel}
-            className="rounded-md bg-destructive px-2.5 py-1 text-xs font-medium text-destructive-foreground hover:opacity-90"
+            className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-rose-700"
           >
             Cancel
           </button>
         </div>
       )}
 
-      {/* Live Voice Status & Transcript Card */}
+      {/* Converse AI Live Voice Panel */}
       {panelOpen && (
-        <div className="w-80 rounded-2xl border border-border bg-background/95 p-4 shadow-2xl backdrop-blur">
-          <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs font-medium">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  status === "connected"
-                    ? "animate-pulse bg-emerald-500"
-                    : status === "paused_os_interrupt"
-                      ? "bg-amber-500"
-                      : "bg-muted-foreground"
-                }`}
-              />
-              <span>
-                {status === "connected"
-                  ? isAgentSpeaking
-                    ? "Speaking · Transcript active"
-                    : "Listening · Transcript active"
-                  : status === "paused_os_interrupt"
-                    ? "Paused (OS Audio Interrupt)"
-                    : status === "text_fallback"
-                      ? "Text Fallback Mode"
-                      : status}
-              </span>
+        <div className="flex w-[340px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-violet-500/20 bg-white/95 shadow-2xl backdrop-blur-xl dark:bg-zinc-950/95">
+          {/* Branded Gradient Header */}
+          <div className="flex items-center justify-between bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 px-4 py-3 text-white">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4" />
+              <div>
+                <p className="text-sm font-semibold leading-tight">Converse AI</p>
+                <p className="text-[11px] text-white/80">{statusLabel}</p>
+              </div>
             </div>
             <button
               type="button"
@@ -137,69 +162,126 @@ const VoiceAssistant: React.FC = () => {
                 if (isActive) void stopSession("user_hangup");
               }}
               aria-label="Close voice assistant"
-              className="rounded-md p-1 text-muted-foreground hover:bg-muted"
+              className="rounded-lg p-1 text-white/80 transition hover:bg-white/15 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
-          {status === "paused_os_interrupt" && (
-            <button
-              type="button"
-              onClick={resumeFromOsInterrupt}
-              className="mb-2 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground"
-            >
-              <Play className="h-3.5 w-3.5" />
-              Tap to Resume Voice
-            </button>
-          )}
-
-          {transcriptPreview && (
-            <p className="mb-2 line-clamp-3 rounded-lg bg-muted/60 p-2.5 text-xs text-foreground">
-              {transcriptPreview}
-            </p>
-          )}
-
-          {errorMessage && (
-            <p className="mb-2 rounded-lg bg-destructive/10 p-2 text-xs text-destructive">
-              {errorMessage}
-            </p>
-          )}
-
-          {status === "text_fallback" && (
-            <form onSubmit={handleTextFallbackSubmit} className="mt-2 space-y-2">
-              {fallbackReply && (
-                <p className="rounded-lg bg-muted p-2 text-xs text-foreground">{fallbackReply}</p>
-              )}
-              <div className="flex gap-1.5">
-                <input
-                  value={textInput}
-                  onChange={(e) => setTextInput(e.target.value)}
-                  placeholder="Type your question..."
-                  className="flex-1 rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs"
+          {/* Reactive Converse AI Voice Orb */}
+          <div className="flex flex-col items-center justify-center border-b border-violet-500/10 bg-gradient-to-b from-violet-500/5 to-transparent py-4">
+            <div className="relative flex h-20 w-20 items-center justify-center">
+              {(isAgentSpeaking || isUserSpeaking || status === "connected") && (
+                <span
+                  className={`absolute inset-0 rounded-full bg-gradient-to-tr from-violet-500/40 to-fuchsia-500/40 blur-md transition-transform duration-300 ${
+                    isAgentSpeaking
+                      ? "animate-ping scale-110"
+                      : isUserSpeaking
+                        ? "animate-pulse scale-105"
+                        : "scale-95 opacity-60"
+                  }`}
                 />
-                <button
-                  type="submit"
-                  className="rounded-lg bg-primary px-2.5 py-1.5 text-primary-foreground"
-                  aria-label="Send message"
-                >
-                  <Send className="h-3.5 w-3.5" />
-                </button>
+              )}
+              <div
+                className={`relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/30 transition-transform duration-200 ${
+                  isAgentSpeaking
+                    ? "scale-110"
+                    : isUserSpeaking
+                      ? "scale-105"
+                      : "scale-100"
+                }`}
+              >
+                <Mic className="h-6 w-6" />
               </div>
+            </div>
+            <span className="mt-2 text-[11px] font-medium text-muted-foreground">
+              {isAgentSpeaking
+                ? "Speaking..."
+                : isUserSpeaking
+                  ? "Listening to you..."
+                  : status === "connected"
+                    ? "Speak anytime in Hindi, Hinglish or English"
+                    : statusLabel}
+            </span>
+          </div>
+
+          {/* Live Conversation Transcript */}
+          <div className="max-h-60 min-h-[120px] space-y-2.5 overflow-y-auto px-3.5 py-3">
+            {status === "paused_os_interrupt" && (
+              <button
+                type="button"
+                onClick={resumeFromOsInterrupt}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-2 text-xs font-medium text-white shadow"
+              >
+                <Play className="h-3.5 w-3.5" />
+                Tap to Resume Voice
+              </button>
+            )}
+
+            {displayedMessages.length === 0 && !errorMessage && (
+              <p className="py-6 text-center text-xs text-muted-foreground">
+                Your live conversation with Converse AI will appear here...
+              </p>
+            )}
+
+            {displayedMessages.map((msg) => (
+              <div
+                key={msg.id}
+                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+              >
+                <div
+                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                    msg.role === "user"
+                      ? "rounded-br-sm bg-gradient-to-r from-violet-600 to-purple-600 text-white"
+                      : "rounded-bl-sm border border-violet-500/15 bg-violet-50/70 text-foreground dark:bg-zinc-900"
+                  }`}
+                >
+                  {msg.text}
+                </div>
+              </div>
+            ))}
+
+            {errorMessage && (
+              <p className="rounded-xl bg-destructive/10 p-2.5 text-xs text-destructive">
+                {errorMessage}
+              </p>
+            )}
+            <div ref={scrollEndRef} />
+          </div>
+
+          {/* Text Fallback Input */}
+          {status === "text_fallback" && (
+            <form
+              onSubmit={handleTextFallbackSubmit}
+              className="flex gap-1.5 border-t border-border p-3"
+            >
+              <input
+                value={textInput}
+                onChange={(e) => setTextInput(e.target.value)}
+                placeholder="Type your question..."
+                className="flex-1 rounded-xl border border-input bg-background px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-violet-500"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-3 py-1.5 text-white"
+                aria-label="Send message"
+              >
+                <Send className="h-3.5 w-3.5" />
+              </button>
             </form>
           )}
         </div>
       )}
 
-      {/* Floating Mic Trigger */}
+      {/* Floating Converse AI Orb Trigger */}
       <button
         type="button"
         onClick={handleToggleVoice}
         aria-label={isActive ? "End live voice session" : "Start live voice assistant"}
-        className={`flex h-14 w-14 items-center justify-center rounded-full shadow-xl transition-transform hover:scale-105 ${
+        className={`relative flex h-14 w-14 items-center justify-center rounded-full text-white shadow-xl transition-transform hover:scale-105 ${
           isActive
-            ? "bg-destructive text-destructive-foreground"
-            : "bg-primary text-primary-foreground"
+            ? "bg-gradient-to-br from-rose-500 to-red-600 shadow-rose-500/30"
+            : "bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-600 shadow-violet-500/35"
         }`}
       >
         {isActive ? (
