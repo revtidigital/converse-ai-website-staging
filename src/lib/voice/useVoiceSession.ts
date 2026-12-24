@@ -89,6 +89,62 @@ function pcm16Base64ToFloat32(base64: string): Float32Array {
   return out;
 }
 
+const DEVANAGARI_CONSONANTS: Record<string, string> = {
+  क: "k", ख: "kh", ग: "g", घ: "gh", ङ: "ng",
+  च: "ch", छ: "chh", ज: "j", झ: "jh", ञ: "ny",
+  ट: "t", ठ: "th", ड: "d", ढ: "dh", ण: "n",
+  त: "t", थ: "th", द: "d", ध: "dh", न: "n",
+  प: "p", फ: "ph", ब: "b", भ: "bh", म: "m",
+  य: "y", र: "r", ल: "l", व: "v", श: "sh",
+  ष: "sh", स: "s", ह: "h", ळ: "l",
+  क़: "q", ख़: "kh", ग़: "gh", ज़: "z", ड़: "r", ढ़: "rh", फ़: "f",
+};
+
+const DEVANAGARI_VOWELS: Record<string, string> = {
+  अ: "a", आ: "aa", इ: "i", ई: "ee", उ: "u", ऊ: "oo",
+  ऋ: "ri", ए: "e", ऐ: "ai", ओ: "o", औ: "au",
+  "अं": "an", "अः": "ah",
+};
+
+const DEVANAGARI_MATRAS: Record<string, string> = {
+  "ा": "aa", "ि": "i", "ी": "ee", "ु": "u", "ू": "oo",
+  "ृ": "ri", "े": "e", "ै": "ai", "ो": "o", "ौ": "au",
+  "ं": "n", "ँ": "n", "ः": "h", "्": "", "़": "",
+  "ॉ": "o", "ॅ": "e",
+};
+
+/**
+ * Lightweight client-side Devanagari -> Roman (Hinglish) transliterator
+ * so raw server ASR Devanagari text renders in readable Latin script without translating.
+ */
+function transliterateDevanagariToRoman(input: string): string {
+  if (!/[\u0900-\u097F]/.test(input)) return input;
+  let out = "";
+  const chars = Array.from(input);
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    const next = chars[i + 1];
+    if (DEVANAGARI_VOWELS[ch]) {
+      out += DEVANAGARI_VOWELS[ch];
+    } else if (DEVANAGARI_CONSONANTS[ch]) {
+      out += DEVANAGARI_CONSONANTS[ch];
+      if (next && DEVANAGARI_MATRAS[next] !== undefined) {
+        out += DEVANAGARI_MATRAS[next];
+        i++;
+      } else if (next && (DEVANAGARI_CONSONANTS[next] || DEVANAGARI_VOWELS[next])) {
+        out += "a";
+      }
+    } else if (DEVANAGARI_MATRAS[ch] !== undefined) {
+      out += DEVANAGARI_MATRAS[ch];
+    } else if (ch === "।") {
+      out += ".";
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
 export interface VoiceChatMessage {
   id: string;
   role: "user" | "assistant";
@@ -143,7 +199,7 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
 
   const appendTranscript = useCallback(
     (role: "user" | "assistant", delta: string, isFinal: boolean) => {
-      const clean = delta.replace(/<ctrl\d+>/gi, "");
+      const clean = transliterateDevanagariToRoman(delta.replace(/<ctrl\d+>/gi, ""));
       // Ignore stray punctuation or non-EN/HI script ASR hallucinations (e.g. Hangul/CJK noise)
       if (
         !clean.trim() ||
@@ -292,10 +348,12 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
     src.buffer = buffer;
     src.connect(gainNodeRef.current);
 
+    // Only add 60ms jitter pre-buffer at start of an utterance or on underrun;
+    // otherwise stitch back-to-back with 0ms gap so words never clip mid-sentence.
     const startAt =
-      nextPlayTimeRef.current > ctx.currentTime + 0.005
-        ? nextPlayTimeRef.current
-        : ctx.currentTime + 0.06;
+      activeSourcesRef.current.size === 0 || nextPlayTimeRef.current < ctx.currentTime
+        ? Math.max(ctx.currentTime + 0.06, nextPlayTimeRef.current)
+        : nextPlayTimeRef.current;
     nextPlayTimeRef.current = startAt + buffer.duration;
 
     activeSourcesRef.current.add(src);
