@@ -299,12 +299,10 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
     this.ws.send(
       JSON.stringify({
         realtimeInput: {
-          mediaChunks: [
-            {
-              mimeType: "audio/pcm;rate=16000",
-              data: pcm16Base64,
-            },
-          ],
+          audio: {
+            mimeType: "audio/pcm;rate=16000",
+            data: pcm16Base64,
+          },
         },
       }),
     );
