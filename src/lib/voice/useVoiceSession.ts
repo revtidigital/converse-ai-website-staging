@@ -3,6 +3,7 @@ import { createSingleTabLock, unlockAudioContextSync, type SingleTabLock } from 
 import { BackendToolRunner } from "./backendTools";
 import { BargeInController } from "./bargeInController";
 import { executeClientTool } from "./clientTools";
+import { voiceFormRegistry } from "./formRegistry";
 import { VOICE_CONFIG } from "./config";
 import { detectVoiceLocale, getGreetingText } from "./greeting";
 import { DualMemoryManager } from "./memoryManager";
@@ -475,6 +476,14 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
   const handleToolCall = useCallback(
     async (call: VoiceToolCall) => {
       if (CLIENT_TOOLS.has(call.name)) {
+        // If navigate_to and fill_form_field arrive in the same turn, wait briefly
+        // for React Router to mount the destination page and register its form.
+        if (call.name === "fill_form_field" && !voiceFormRegistry.getActiveFormId()) {
+          for (let i = 0; i < 10; i++) {
+            await new Promise((r) => setTimeout(r, 40));
+            if (voiceFormRegistry.getActiveFormId()) break;
+          }
+        }
         const result = executeClientTool(call, { navigate: opts.navigate });
         if (result.ok && call.name === "fill_form_field") {
           const fn = String(call.args.fieldName || "");

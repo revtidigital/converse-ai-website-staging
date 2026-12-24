@@ -39,6 +39,13 @@ const ROUTE_META_MAP: Record<string, RouteMeta> = {
     title: "Converse AI — Home",
     summary:
       "Founded 2021 by Revti Digital (HQ: Jaipur, India; serving India & US). Managed AI Voice Agents, WhatsApp AI Chatbots, OmniChannel Support, and Agentic Automation. 100+ AI systems built, 50+ businesses, 500+ integrations, Meta Tech Provider Partner, GDPR/CCPA/DPDP compliant.",
+    formId: "hero-callback-form",
+    formFields: [
+      { name: "name", label: "Name", type: "text", required: true },
+      { name: "phone", label: "Phone Number", type: "tel", required: true },
+      { name: "email", label: "Work Email", type: "email", required: true },
+      { name: "message", label: "Comment", type: "textarea", required: false },
+    ],
   },
   "/pre-chat-forms": {
     title: "Pre-Chat Forms",

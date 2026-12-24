@@ -1,4 +1,5 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { voiceFormRegistry } from "@/lib/voice/formRegistry";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -25,6 +26,27 @@ export default function HeroCallBackForm() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
+
+  const formRef = useRef({ fullName, email, phone, comment });
+  formRef.current = { fullName, email, phone, comment };
+
+  useEffect(() => {
+    return voiceFormRegistry.register({
+      formId: "hero-callback-form",
+      getFields: () => [
+        { name: "name", label: "Name", type: "text", required: true, currentValue: formRef.current.fullName },
+        { name: "phone", label: "Phone Number", type: "tel", required: true, currentValue: formRef.current.phone },
+        { name: "email", label: "Work Email", type: "email", required: true, currentValue: formRef.current.email },
+        { name: "message", label: "Comment", type: "textarea", currentValue: formRef.current.comment },
+      ],
+      setFieldValue: (fieldName, value) => {
+        if (fieldName === "name") setFullName(value);
+        else if (fieldName === "phone") setPhone(value);
+        else if (fieldName === "email") setEmail(value);
+        else if (fieldName === "message") setComment(value);
+      },
+    });
+  }, []);
 
   const validate = () => {
     const errs: Record<string, string> = {};
@@ -170,10 +192,12 @@ export default function HeroCallBackForm() {
                 Name <span className="text-rose-500">*</span>
               </label>
               <Input
+                name="name"
                 type="text"
                 placeholder="Your full name"
                 value={fullName}
                 onChange={(e) => {
+                  voiceFormRegistry.markManualEdit("name");
                   setFullName(e.target.value);
                   if (errors.fullName) setErrors((prev) => ({ ...prev, fullName: "" }));
                 }}
@@ -192,6 +216,7 @@ export default function HeroCallBackForm() {
               <PhoneInputField
                 value={phone}
                 onChange={(val, cName) => {
+                  voiceFormRegistry.markManualEdit("phone");
                   setPhone(val);
                   if (cName) setCountryName(cName);
                   if (errors.phone) setErrors((prev) => ({ ...prev, phone: "" }));
@@ -209,10 +234,12 @@ export default function HeroCallBackForm() {
                 Work Email <span className="text-rose-500">*</span>
               </label>
               <Input
+                name="email"
                 type="email"
                 placeholder="you@company.com"
                 value={email}
                 onChange={(e) => {
+                  voiceFormRegistry.markManualEdit("email");
                   setEmail(e.target.value);
                   if (errors.email) setErrors((prev) => ({ ...prev, email: "" }));
                 }}
@@ -229,9 +256,13 @@ export default function HeroCallBackForm() {
                 Comment
               </label>
               <Textarea
+                name="message"
                 placeholder="Briefly describe your requirements or use case..."
                 value={comment}
-                onChange={(e) => setComment(e.target.value)}
+                onChange={(e) => {
+                  voiceFormRegistry.markManualEdit("message");
+                  setComment(e.target.value);
+                }}
                 rows={3}
                 className="rounded-xl bg-background/80 resize-none"
               />
