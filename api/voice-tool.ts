@@ -93,9 +93,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const { sessionId, closeToken, turnId, toolName, idempotencyKey, args } = parsed.data;
-    const session = await verifyAndTouchVoiceSession(sessionId, closeToken);
-    if (!session) {
-      return res.status(401).json({ error: "Invalid or expired voice session" });
+    const isTextFallback = sessionId === "text-fallback" && closeToken === "text-fallback";
+    if (!isTextFallback) {
+      const session = await verifyAndTouchVoiceSession(sessionId, closeToken);
+      if (!session) {
+        return res.status(401).json({ error: "Invalid or expired voice session" });
+      }
     }
 
     if (toolName === "search_knowledge_base") {

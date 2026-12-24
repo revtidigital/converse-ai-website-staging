@@ -275,6 +275,12 @@ export function searchVoiceKnowledgeBase(params: {
     for (const kw of chunk.keywords) {
       if (q.includes(kw)) score += 5;
     }
+    if (
+      chunk.id === "positioning-compliance" &&
+      /\b(vapi|wati|sierra|decagon|compare|vs|versus)\b/.test(q)
+    ) {
+      score += 12;
+    }
     for (const token of tokens) {
       if (chunk.keywords.some((kw) => kw.includes(token))) score += 2.5;
       if (haystack.includes(token)) score += 1;
