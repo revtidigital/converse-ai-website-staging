@@ -38,7 +38,51 @@ const ROUTE_META_MAP: Record<string, RouteMeta> = {
   "/": {
     title: "Converse AI — Home",
     summary:
-      "Enterprise AI Voice Agents, WhatsApp AI Chatbots, OmniChannel Support, and Agentic Automation platform.",
+      "Founded 2021 by Revti Digital (HQ: Jaipur, India; serving India & US). Managed AI Voice Agents, WhatsApp AI Chatbots, OmniChannel Support, and Agentic Automation. 100+ AI systems built, 50+ businesses, 500+ integrations, Meta Tech Provider Partner, GDPR/CCPA/DPDP compliant.",
+  },
+  "/pre-chat-forms": {
+    title: "Pre-Chat Forms",
+    summary: "Collect visitor details and intent before live chat or bot handoff.",
+  },
+  "/agent-capacity": {
+    title: "Agent Capacity",
+    summary: "Manage concurrent chat limits and workload balancing across support agents.",
+  },
+  "/private-notes": {
+    title: "Private Notes",
+    summary: "Internal team-only notes and @mentions inside customer conversations.",
+  },
+  "/live-view": {
+    title: "Live View",
+    summary: "Real-time dashboard of active website visitors and live conversations.",
+  },
+  "/teams": {
+    title: "Teams",
+    summary: "Organize support and sales agents into routed department teams.",
+  },
+  "/agent-reports": {
+    title: "Agent Reports",
+    summary: "Per-agent response time, resolution rate, and productivity metrics.",
+  },
+  "/csat-report": {
+    title: "CSAT Report",
+    summary: "Customer satisfaction ratings and post-chat feedback analytics.",
+  },
+  "/team-reports": {
+    title: "Team Reports",
+    summary: "Department-level SLA, queue, and resolution performance reports.",
+  },
+  "/inbox-reports": {
+    title: "Inbox Reports",
+    summary: "Channel-wise volume, peak hours, and conversation trend analytics.",
+  },
+  "/terms-and-conditions": {
+    title: "Terms & Conditions",
+    summary: "Converse AI service terms, usage policies, and legal agreements.",
+  },
+  "/privacy-policy": {
+    title: "Privacy Policy",
+    summary: "GDPR, CCPA, and India DPDP data handling and privacy commitments.",
   },
   "/about-us": {
     title: "About Converse AI",

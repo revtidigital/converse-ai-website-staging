@@ -1,8 +1,8 @@
+import { GENERATED_WEBSITE_CHUNKS } from "./voiceKnowledgeData.generated.js";
+
 /**
  * Per-page partitioned + unified fast RAG index for Converse AI.
- * Each chunk is tagged with `pagePath`, `section`, and `keywords` so:
- * - Same-page questions get boosted to that page's chunks (<5ms, zero confusion).
- * - Cross-page questions seamlessly pull top chunks across the entire site.
+ * Combines curated high-signal chunks + auto-extracted full-website chunks (134+ chunks).
  */
 
 export interface KnowledgeChunk {
@@ -207,8 +207,13 @@ const STOP_WORDS = new Set([
   "kaise",
 ]);
 
+const ALL_KB_CHUNKS: KnowledgeChunk[] = [
+  ...VOICE_KB_CHUNKS,
+  ...GENERATED_WEBSITE_CHUNKS,
+];
+
 /**
- * Fast, partitioned per-page + unified RAG lookup (<5ms).
+ * Fast, partitioned per-page + unified RAG lookup (<10ms).
  */
 export function searchVoiceKnowledgeBase(params: {
   query: string;
@@ -229,7 +234,7 @@ export function searchVoiceKnowledgeBase(params: {
       : params.pageHint.replace(/\/+$/, "").toLowerCase()
     : undefined;
 
-  const scored = VOICE_KB_CHUNKS.map((chunk) => {
+  const ranked = ALL_KB_CHUNKS.map((chunk) => {
     let score = 0;
 
     // Strong boost if query is on the hinted page
@@ -255,8 +260,29 @@ export function searchVoiceKnowledgeBase(params: {
     };
   })
     .filter((c) => c.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit);
+    .sort((a, b) => b.score - a.score);
+
+  // Diversify across pages for cross-page queries so one page doesn't monopolize all slots
+  const scored: typeof ranked = [];
+  const seenPages = new Map<string, number>();
+  const maxPerPage = normalizedHint ? limit : 1;
+
+  for (const item of ranked) {
+    const count = seenPages.get(item.pagePath) || 0;
+    if (count < maxPerPage) {
+      scored.push(item);
+      seenPages.set(item.pagePath, count + 1);
+      if (scored.length >= limit) break;
+    }
+  }
+  if (scored.length < limit) {
+    for (const item of ranked) {
+      if (!scored.some((s) => s.id === item.id)) {
+        scored.push(item);
+        if (scored.length >= limit) break;
+      }
+    }
+  }
 
   // Fallback to platform overview if nothing matched strongly
   if (scored.length === 0) {

@@ -17,6 +17,11 @@ describe("Milestone 3: Per-Page RAG & BackendToolRunner", () => {
     const paths = crossPage.chunks.map((c) => c.pagePath);
     expect(paths).toContain("/whatsapp-shop");
     expect(paths).toContain("/services/sales-ai");
+
+    const locationRes = searchVoiceKnowledgeBase({
+      query: "where is converse ai located jaipur address",
+    });
+    expect(locationRes.chunks[0]?.content).toContain("Jaipur");
   });
 
   it("emits submission_cancelled_by_user when user cancels pending toast", async () => {
