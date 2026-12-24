@@ -47,27 +47,34 @@ export class VoiceTransportManager {
     this.adapter = adapter ?? new GeminiLiveAdapter();
   }
 
+  private makeWrappedCallbacks(ownerAdapter: VoiceTransportAdapter): VoiceTransportCallbacks {
+    return {
+      ...this.opts.callbacks,
+      onStatusChange: (status: VoiceConnectionStatus) => {
+        // Ignore late close events from an old adapter replaced during rollover
+        if (ownerAdapter !== this.adapter) return;
+        this.opts.callbacks.onStatusChange(status);
+        if (status === "closed" && !this.closedManually) {
+          void this.reconnectWithFreshToken();
+        }
+      },
+      onTurnComplete: () => {
+        if (ownerAdapter !== this.adapter) return;
+        this.opts.callbacks.onTurnComplete?.();
+        if (this.rolloverPending && this.opts.isTurnIdle()) {
+          void this.executeConnectBeforeDisconnectRollover();
+        }
+      },
+    };
+  }
+
   async start(): Promise<void> {
     await this.adapter.connect({
       ephemeralToken: this.opts.ephemeralToken,
       wsUrl: this.opts.wsUrl,
       model: this.opts.model,
       systemInstruction: this.opts.systemInstruction,
-      callbacks: {
-        ...this.opts.callbacks,
-        onStatusChange: (status: VoiceConnectionStatus) => {
-          this.opts.callbacks.onStatusChange(status);
-          if (status === "closed" && !this.closedManually) {
-            void this.reconnectWithFreshToken();
-          }
-        },
-        onTurnComplete: () => {
-          this.opts.callbacks.onTurnComplete?.();
-          if (this.rolloverPending && this.opts.isTurnIdle()) {
-            void this.executeConnectBeforeDisconnectRollover();
-          }
-        },
-      },
+      callbacks: this.makeWrappedCallbacks(this.adapter),
     });
 
     this.scheduleRollover(this.opts.rolloverAt);
@@ -117,7 +124,7 @@ export class VoiceTransportManager {
         wsUrl: fresh.wsUrl,
         model: this.opts.model,
         systemInstruction: summaryContext,
-        callbacks: this.opts.callbacks,
+        callbacks: this.makeWrappedCallbacks(nextAdapter),
       });
 
       const oldAdapter = this.adapter;
@@ -148,13 +155,14 @@ export class VoiceTransportManager {
       if (!resp.ok) throw new Error(`Reconnect refresh failed (${resp.status})`);
       const fresh = (await resp.json()) as VoiceRefreshResponse;
 
-      this.adapter = new GeminiLiveAdapter();
-      await this.adapter.connect({
+      const nextAdapter = new GeminiLiveAdapter();
+      this.adapter = nextAdapter;
+      await nextAdapter.connect({
         ephemeralToken: fresh.ephemeralToken,
         wsUrl: fresh.wsUrl,
         model: this.opts.model,
         systemInstruction: this.opts.systemInstruction,
-        callbacks: this.opts.callbacks,
+        callbacks: this.makeWrappedCallbacks(nextAdapter),
       });
       this.scheduleRollover(fresh.rolloverAt);
     } catch (err) {

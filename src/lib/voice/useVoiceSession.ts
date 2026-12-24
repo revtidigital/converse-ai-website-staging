@@ -335,6 +335,9 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       playerWorkletRef.current?.disconnect();
       playerWorkletRef.current = null;
 
+      gainNodeRef.current?.disconnect();
+      gainNodeRef.current = null;
+
       micStreamRef.current?.getTracks().forEach((t) => t.stop());
       micStreamRef.current = null;
 
@@ -537,6 +540,12 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
           watchdogRef.current?.setOsPaused(true);
           setStatus("paused_os_interrupt");
         };
+        audioTrack.onunmute = () => {
+          if (sessionMetaRef.current && !isPausedRef.current) {
+            watchdogRef.current?.setOsPaused(false);
+            setStatus("connected");
+          }
+        };
       }
       if (ctx) {
         ctx.onstatechange = () => {
@@ -661,6 +670,36 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
           onError: (err) => setErrorMessage(err.message),
         },
       });
+      // Pre-load pcm-player AudioWorklet BEFORE manager.start() so Turn-0 greeting
+      // never splits between AudioBufferSourceNode and AudioWorkletNode.
+      if (ctx && ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
+        try {
+          if (!gainNodeRef.current) {
+            const gain = ctx.createGain();
+            gain.gain.value = 1;
+            gain.connect(ctx.destination);
+            gainNodeRef.current = gain;
+          }
+          await ctx.audioWorklet.addModule("/pcm-player.js");
+          const playerWorklet = new AudioWorkletNode(ctx, "pcm-player");
+          playerWorklet.port.onmessage = (ev: MessageEvent<string>) => {
+            const speaking = ev.data === "PLAYING";
+            isAgentSpeakingRef.current = speaking;
+            setIsAgentSpeaking(speaking);
+            bargeInRef.current?.setAgentSpeaking(speaking);
+            watchdogRef.current?.setAgentSpeaking(speaking);
+            if (!speaking && pendingContextUpdateRef.current && transportRef.current) {
+              transportRef.current.sendContextUpdate(pendingContextUpdateRef.current);
+              pendingContextUpdateRef.current = null;
+            }
+          };
+          playerWorklet.connect(gainNodeRef.current);
+          playerWorkletRef.current = playerWorklet;
+        } catch {
+          // Fallback to AudioBufferSourceNode playback
+        }
+      }
+
       transportRef.current = manager;
       await manager.start();
       watchdog.start();
@@ -733,32 +772,6 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
         };
 
         if (ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
-          try {
-            if (!gainNodeRef.current) {
-              const gain = ctx.createGain();
-              gain.gain.value = 1;
-              gain.connect(ctx.destination);
-              gainNodeRef.current = gain;
-            }
-            await ctx.audioWorklet.addModule("/pcm-player.js");
-            const playerWorklet = new AudioWorkletNode(ctx, "pcm-player");
-            playerWorklet.port.onmessage = (ev: MessageEvent<string>) => {
-              const speaking = ev.data === "PLAYING";
-              isAgentSpeakingRef.current = speaking;
-              setIsAgentSpeaking(speaking);
-              bargeInRef.current?.setAgentSpeaking(speaking);
-              watchdogRef.current?.setAgentSpeaking(speaking);
-              if (!speaking && pendingContextUpdateRef.current && transportRef.current) {
-                transportRef.current.sendContextUpdate(pendingContextUpdateRef.current);
-                pendingContextUpdateRef.current = null;
-              }
-            };
-            playerWorklet.connect(gainNodeRef.current);
-            playerWorkletRef.current = playerWorklet;
-          } catch {
-            // Fallback to AudioBufferSourceNode playback
-          }
-
           try {
             await ctx.audioWorklet.addModule("/pcm-processor.js");
             const worklet = new AudioWorkletNode(ctx, "pcm-processor");
