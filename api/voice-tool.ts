@@ -183,6 +183,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         },
       );
 
+      const statusCode = (result as { statusCode?: number })?.statusCode ?? 200;
+      if (statusCode >= 400) {
+        return res.status(502).json({
+          ok: false,
+          turnId,
+          deduplicated,
+          error: "Lead submission failed",
+          data: result,
+        });
+      }
+
       return res.status(200).json({
         ok: true,
         turnId,

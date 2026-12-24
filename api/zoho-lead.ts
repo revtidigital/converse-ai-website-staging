@@ -2011,7 +2011,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       // Standard Zoho CRM fields repurposed for Free Edition
       Industry:    finalPlanDisplay,
       Lead_Source: serviceInterest,
-      Designation: `Product: ${finalPlanDisplay} | Service: ${serviceInterest} | ${searchTagItems.slice(0, 2).join(" ")}`,
+      Designation: `Product: ${finalPlanDisplay} | Service: ${serviceInterest} | ${searchTagItems.slice(0, 2).join(" ")}`.slice(0, 100),
       Description: finalDescription,
       Country:     countryName || existingLead?.Country || undefined,
       Website:     formattedWebsite,
@@ -2082,7 +2082,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         Lead_Source: serviceInterest,
         Rating:      finalRating,
         Skype_ID:    leadSourceDetailTrimmed || existingLead?.Skype_ID || undefined,
-        Designation: `Product: ${finalPlanDisplay} | Service: ${serviceInterest} | ${searchTagItems.slice(0, 2).join(" ")}`,
+        Designation: `Product: ${finalPlanDisplay} | Service: ${serviceInterest} | ${searchTagItems.slice(0, 2).join(" ")}`.slice(0, 100),
         Description: finalDescription,
         Country:     countryName || existingLead?.Country || undefined,
         Website:     formattedWebsite,
@@ -2201,7 +2201,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      // Both attempts failed
+      // Both attempts failed — still sync lead to Google Sheet before returning 500
+      await syncGoogleSheetLead({
+        timestamp:         istTimestamp,
+        fullName:          finalFirstName && finalLastName ? `${finalFirstName} ${finalLastName}`.trim() : (cleanName || "New Prospect"),
+        email:             cleanEmail || email,
+        phone:             finalPhone || phone || "",
+        company:           finalCompany !== "Direct Inbound" ? finalCompany : "",
+        serviceInterest:   serviceInterest,
+        plan:              finalPlanDisplay,
+        source:            channel || leadSourceDetail || "Website Direct",
+        rating:            finalRating,
+        leadStatus:        computedLeadStatus,
+        landingPage:       landing_page || page_url || "",
+        utmCampaign:       utm_campaign || "",
+        referrer:          referrer || "",
+        touchpointHistory: timelineSummary,
+      }).catch(err => console.warn("Google Sheet sync error:", err));
       console.error("Zoho CRM fallback also failed:", fallbackResult);
       return res.status(500).json({ error: "Failed to persist lead in Zoho CRM", details: fallbackResult });
     }
@@ -2236,7 +2252,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }).catch(err => console.warn("Brevo lead alert error:", err));
 
     // 1.5 Real-Time Google Sheet Sync (Looker Studio Live Data Feed)
-    syncGoogleSheetLead({
+    await syncGoogleSheetLead({
       timestamp:         istTimestamp,
       fullName:          finalFirstName && finalLastName ? `${finalFirstName} ${finalLastName}`.trim() : (cleanName || "New Prospect"),
       email:             cleanEmail || email,
