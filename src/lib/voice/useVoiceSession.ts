@@ -795,8 +795,11 @@ export function useVoiceSession(opts: UseVoiceSessionOptions) {
       manager.injectTurnZeroGreeting(greetingText);
       memoryRef.current.addTurn("assistant", greetingText);
 
-      // Prefer off-main-thread AudioWorkletNode (/pcm-processor.js) to avoid deprecation warnings
+      // Ensure AudioContext is running before attaching mic capture worklet
       if (ctx) {
+        if (ctx.state === "suspended") {
+          await ctx.resume().catch(() => {});
+        }
         let source = ctx.createMediaStreamSource(stream);
         micSourceRef.current = source;
         const muteGain = ctx.createGain();
