@@ -58,7 +58,7 @@ async function runReasoningModel(
   const models = ["gemini-3.5-flash-lite", "gemini-3.5-flash"];
   for (const model of models) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), VOICE_CONFIG.TOOL_TIMEOUT_MS);
+    const timeout = setTimeout(() => controller.abort(), Math.max(VOICE_CONFIG.TOOL_TIMEOUT_MS, 12_000));
     try {
       const resp = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
@@ -72,7 +72,8 @@ async function runReasoningModel(
             contents: [{ role: "user", parts: [{ text: prompt }] }],
             generationConfig: {
               temperature: 0.2,
-              maxOutputTokens: 320,
+              maxOutputTokens: 1200,
+              thinkingConfig: { thinkingLevel: "minimal" },
             },
           }),
         },
@@ -140,10 +141,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .map((c) => `[${c.pagePath} - ${c.section}]: ${c.content}`)
         .join("\n");
       const fallbackText =
-        kb.chunks
-          .slice(0, 2)
-          .map((c) => c.content)
-          .join(" ") || "Please visit /book-demo or contact +91-9982323333 for details.";
+        "I can help with Converse AI's services, AI voice agents, WhatsApp automation, pricing, case studies, and booking a demo. Please visit /book-demo or contact +91-9982323333 / contact@theconverseai.com.";
       const answer = await runReasoningModel(query, contextText, fallbackText);
       return res.status(200).json({ ok: true, turnId, data: { answer } });
     }
