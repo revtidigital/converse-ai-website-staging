@@ -123,11 +123,16 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
                   },
                   {
                     name: "navigate_to",
-                    description: "Navigate the website to another page path (e.g. /book-demo, /services/ai-voice-agents).",
+                    description:
+                      "Navigate to a page path or #section. IMPORTANT: use '/#voice-demos' for 'voice demos', '/services/ai-voice-agents#sample-calls' for 'voice samples', and '/services/ai-voice-agents' ONLY for the AI Voice Agents service page.",
                     parameters: {
                       type: "OBJECT",
                       properties: {
-                        path: { type: "STRING", description: "Route path starting with /" },
+                        path: {
+                          type: "STRING",
+                          description:
+                            "Route path starting with / (e.g. '/#voice-demos', '/services/ai-voice-agents#sample-calls', '/services/ai-voice-agents', '/book-demo')",
+                        },
                       },
                       required: ["path"],
                     },

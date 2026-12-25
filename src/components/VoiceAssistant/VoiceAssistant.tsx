@@ -118,7 +118,7 @@ const VoiceAssistant: React.FC = () => {
                 : "Ready";
 
   return (
-    <div className="fixed bottom-36 right-6 z-[60] flex max-h-[calc(100dvh-10.5rem)] flex-col items-end gap-3">
+    <div className="fixed bottom-36 right-6 z-[70] flex max-h-[calc(100dvh-14.5rem)] flex-col items-end gap-3">
       {/* 2.5s Cancelable Submission Pending Toast */}
       {pendingToast && (
         <div className="flex shrink-0 items-center gap-3 rounded-xl border border-violet-500/30 bg-white/95 px-4 py-2.5 text-sm shadow-xl backdrop-blur dark:bg-zinc-900/95">
@@ -191,8 +191,8 @@ const VoiceAssistant: React.FC = () => {
           </div>
 
           {/* Reactive Voice Orb Stage */}
-          <div className="flex shrink-0 flex-col items-center justify-center border-b border-violet-500/10 bg-gradient-to-b from-violet-500/[0.08] via-fuchsia-500/[0.03] to-transparent px-4 py-3">
-            <div className="relative flex h-20 w-20 items-center justify-center">
+          <div className="flex shrink-0 flex-col items-center justify-center border-b border-violet-500/10 bg-gradient-to-b from-violet-500/[0.08] via-fuchsia-500/[0.03] to-transparent px-4 py-2">
+            <div className="relative flex h-16 w-16 items-center justify-center">
               {(isAgentSpeaking || isUserSpeaking || status === "connected") && !isPaused && (
                 <>
                   <span
@@ -216,7 +216,7 @@ const VoiceAssistant: React.FC = () => {
                 </>
               )}
               <div
-                className={`relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-500 text-white shadow-[0_0_25px_rgba(139,92,246,0.45)] transition-transform duration-200 ${
+                className={`relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-500 text-white shadow-[0_0_25px_rgba(139,92,246,0.45)] transition-transform duration-200 ${
                   isAgentSpeaking ? "scale-110" : isUserSpeaking ? "scale-105" : "scale-100"
                 }`}
               >

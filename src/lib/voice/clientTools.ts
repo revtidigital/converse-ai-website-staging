@@ -149,7 +149,8 @@ export function executeClientTool(
   const { callId, turnId, name, args } = call;
 
   if (name === "navigate_to") {
-    const rawPath = typeof args.path === "string" ? args.path.trim() : "";
+    let rawPath = typeof args.path === "string" ? args.path.trim() : "";
+    if (rawPath === "/voice-demos") rawPath = "/#voice-demos";
     if (!rawPath.startsWith("/")) {
       return { callId, turnId, ok: false, error: "Invalid route path" };
     }
@@ -163,12 +164,12 @@ export function executeClientTool(
           targetEl.scrollIntoView({ behavior: "smooth", block: "start" });
           return;
         }
-        if (attempts < 12) {
+        if (attempts < 16) {
           attempts += 1;
-          setTimeout(tryScroll, 60);
+          setTimeout(tryScroll, 80);
         }
       };
-      setTimeout(tryScroll, 80);
+      setTimeout(tryScroll, 120);
     }
     return { callId, turnId, ok: true, data: { navigatedTo: rawPath } };
   }
