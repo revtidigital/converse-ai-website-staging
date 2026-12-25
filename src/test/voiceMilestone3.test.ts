@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { searchVoiceKnowledgeBase } from "../../server/voiceKnowledgeBase";
+import {
+  bookCalendarSlot,
+  buildCandidateSlots,
+  checkCalendarAvailability,
+} from "../../server/googleCalendar";
 import { BackendToolRunner } from "../lib/voice/backendTools";
 
 describe("Milestone 3: Per-Page RAG & BackendToolRunner", () => {
@@ -88,5 +93,28 @@ describe("Milestone 3: Per-Page RAG & BackendToolRunner", () => {
       type: "form_submitted_manually",
       payload: { idempotencyKey: "idem-123" },
     });
+  });
+
+  it("excludes busy ranges from Google Calendar slots and handles unconfigured credentials gracefully", async () => {
+    const slots = buildCandidateSlots("2026-12-28", [
+      { start: "2026-12-28T10:30:00+05:30", end: "2026-12-28T11:30:00+05:30" },
+    ]);
+    expect(slots).toContain("10:00");
+    expect(slots).not.toContain("10:30");
+    expect(slots).not.toContain("11:00");
+    expect(slots).toContain("11:30");
+
+    const avail = await checkCalendarAvailability("2026-12-28");
+    expect(avail.configured).toBe(false);
+    expect(avail.availableSlots).toEqual([]);
+
+    const booked = await bookCalendarSlot({
+      fullName: "Test User",
+      email: "test@example.com",
+      date: "2026-12-28",
+      time: "11:30",
+    });
+    expect(booked.configured).toBe(false);
+    expect(booked.booked).toBe(false);
   });
 });

@@ -159,6 +159,35 @@ export class GeminiLiveAdapter implements VoiceTransportAdapter {
                       required: ["fullName", "email"],
                     },
                   },
+                  {
+                    name: "check_calendar_availability",
+                    description:
+                      "Check available 30-minute demo slots in Google Calendar (IST) for a given date (YYYY-MM-DD).",
+                    parameters: {
+                      type: "OBJECT",
+                      properties: {
+                        date: { type: "STRING", description: "Date in YYYY-MM-DD format" },
+                      },
+                      required: ["date"],
+                    },
+                  },
+                  {
+                    name: "book_calendar_slot",
+                    description:
+                      "Book a confirmed 30-minute demo slot directly in Google Calendar (IST) after checking availability and user confirmation.",
+                    parameters: {
+                      type: "OBJECT",
+                      properties: {
+                        fullName: { type: "STRING" },
+                        email: { type: "STRING" },
+                        date: { type: "STRING", description: "Date in YYYY-MM-DD format" },
+                        time: { type: "STRING", description: "24-hour IST start time e.g. 14:30" },
+                        phone: { type: "STRING" },
+                        notes: { type: "STRING" },
+                      },
+                      required: ["fullName", "email", "date", "time"],
+                    },
+                  },
                 ],
               },
             ],

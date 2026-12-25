@@ -3,6 +3,7 @@ import { z } from "zod";
 import { VOICE_CONFIG } from "../src/lib/voice/config.js";
 import { buildCompactSiteIndex } from "../src/lib/voice/siteIndex.js";
 import { searchVoiceKnowledgeBase } from "../server/voiceKnowledgeBase.js";
+import { bookCalendarSlot, checkCalendarAvailability } from "../server/googleCalendar.js";
 import {
   checkAndClaimIdempotencyKey,
   verifyAndTouchVoiceSession,
@@ -12,7 +13,13 @@ const VoiceToolRequestSchema = z.object({
   sessionId: z.string().min(1),
   closeToken: z.string().min(1),
   turnId: z.string().min(1),
-  toolName: z.enum(["search_knowledge_base", "reason_and_calculate", "submit_lead"]),
+  toolName: z.enum([
+    "search_knowledge_base",
+    "reason_and_calculate",
+    "submit_lead",
+    "check_calendar_availability",
+    "book_calendar_slot",
+  ]),
   idempotencyKey: z.string().optional(),
   args: z.record(z.unknown()).default({}),
 });
@@ -139,6 +146,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .join(" ") || "Please visit /book-demo or contact +91-9982323333 for details.";
       const answer = await runReasoningModel(query, contextText, fallbackText);
       return res.status(200).json({ ok: true, turnId, data: { answer } });
+    }
+
+    if (toolName === "check_calendar_availability") {
+      const date = typeof args.date === "string" ? args.date.trim() : "";
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        return res.status(400).json({ ok: false, turnId, error: "date (YYYY-MM-DD) is required" });
+      }
+      const availability = await checkCalendarAvailability(date);
+      return res.status(200).json({ ok: true, turnId, data: availability });
+    }
+
+    if (toolName === "book_calendar_slot") {
+      const fullName = typeof args.fullName === "string" ? args.fullName.trim() : "";
+      const email = typeof args.email === "string" ? args.email.trim() : "";
+      const date = typeof args.date === "string" ? args.date.trim() : "";
+      const time = typeof args.time === "string" ? args.time.trim() : "";
+      if (!fullName || !email || !date || !time) {
+        return res.status(400).json({
+          ok: false,
+          turnId,
+          error: "fullName, email, date (YYYY-MM-DD), and time (HH:MM) are required",
+        });
+      }
+      const booking = await bookCalendarSlot({
+        fullName,
+        email,
+        date,
+        time,
+        phone: typeof args.phone === "string" ? args.phone.trim() : undefined,
+        notes: typeof args.notes === "string" ? args.notes.trim() : undefined,
+      });
+      return res.status(200).json({ ok: true, turnId, data: booking });
     }
 
     if (toolName === "submit_lead") {
