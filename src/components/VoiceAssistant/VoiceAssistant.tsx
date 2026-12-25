@@ -13,6 +13,7 @@ const VoiceAssistant: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [panelOpen, setPanelOpen] = useState(false);
+  const [proactiveShown, setProactiveShown] = useState(false);
   const [textInput, setTextInput] = useState("");
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -74,6 +75,18 @@ const VoiceAssistant: React.FC = () => {
     scrollEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
+  // Proactively open welcome card after 20s on site if user hasn't started or dismissed
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (panelOpen || status !== "idle") return;
+    if (sessionStorage.getItem("converse_voice_proactive_dismissed") === "1") return;
+    const timer = window.setTimeout(() => {
+      setProactiveShown(true);
+      setPanelOpen(true);
+    }, 20_000);
+    return () => window.clearTimeout(timer);
+  }, [panelOpen, status]);
+
   const isActive = status !== "idle" && status !== "closed" && status !== "error";
 
   const handleToggleVoice = () => {
@@ -105,10 +118,10 @@ const VoiceAssistant: React.FC = () => {
                 : "Ready";
 
   return (
-    <div className="fixed bottom-36 right-6 z-[60] flex max-h-[calc(100dvh-14.5rem)] flex-col items-end gap-3">
+    <div className="fixed bottom-36 right-6 z-[60] flex max-h-[calc(100dvh-10.5rem)] flex-col items-end gap-3">
       {/* 2.5s Cancelable Submission Pending Toast */}
       {pendingToast && (
-        <div className="flex items-center gap-3 rounded-xl border border-violet-500/30 bg-white/95 px-4 py-2.5 text-sm shadow-xl backdrop-blur dark:bg-zinc-900/95">
+        <div className="flex shrink-0 items-center gap-3 rounded-xl border border-violet-500/30 bg-white/95 px-4 py-2.5 text-sm shadow-xl backdrop-blur dark:bg-zinc-900/95">
           <span className="text-foreground">{pendingToast.summary}</span>
           <button
             type="button"
@@ -123,7 +136,7 @@ const VoiceAssistant: React.FC = () => {
       {/* Converse AI Live Voice Panel */}
       {panelOpen && (
         <div className="flex min-h-0 w-[356px] max-w-[calc(100vw-2rem)] flex-1 flex-col overflow-hidden rounded-3xl border border-violet-500/25 bg-white/95 shadow-[0_20px_60px_-15px_rgba(124,58,237,0.35)] backdrop-blur-xl dark:bg-zinc-950/95">
-          <div className="flex items-center justify-between bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 px-4 py-3 text-white">
+          <div className="flex shrink-0 items-center justify-between bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 backdrop-blur-sm">
                 <Sparkles className="h-4 w-4 text-white" />
@@ -164,6 +177,9 @@ const VoiceAssistant: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setPanelOpen(false);
+                  if (typeof window !== "undefined") {
+                    sessionStorage.setItem("converse_voice_proactive_dismissed", "1");
+                  }
                   if (isActive) void stopSession("user_hangup");
                 }}
                 aria-label="Close voice assistant"
@@ -236,7 +252,7 @@ const VoiceAssistant: React.FC = () => {
           </div>
 
           {/* Live Voice Transcript */}
-          <div className="min-h-[120px] flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3">
+          <div className="min-h-[80px] flex-1 space-y-2.5 overflow-y-auto px-3.5 py-3">
             {status === "paused_os_interrupt" && (
               <button
                 type="button"
@@ -248,7 +264,24 @@ const VoiceAssistant: React.FC = () => {
               </button>
             )}
 
-            {messages.length === 0 && !errorMessage && (
+            {messages.length === 0 && !errorMessage && status === "idle" && proactiveShown && (
+              <div className="space-y-3 rounded-2xl border border-violet-500/15 bg-violet-50/70 p-3.5 text-center dark:bg-zinc-900">
+                <p className="text-xs leading-relaxed text-foreground">
+                  Hi! Welcome to Converse AI. Want a quick walkthrough of our AI Voice Agents,
+                  WhatsApp automation, or help booking a demo?
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void startSession()}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2 text-xs font-semibold text-white shadow-md transition hover:opacity-90"
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  Start Live Voice Chat
+                </button>
+              </div>
+            )}
+
+            {messages.length === 0 && !errorMessage && !(status === "idle" && proactiveShown) && (
               <p className="py-6 text-center text-xs text-muted-foreground">
                 Your live voice conversation with Converse AI will appear here...
               </p>
@@ -283,7 +316,7 @@ const VoiceAssistant: React.FC = () => {
           </div>
 
           {status === "connected" && messages.length <= 1 && (
-            <div className="flex flex-wrap gap-1.5 border-t border-violet-500/10 bg-violet-500/[0.03] px-3 py-2">
+            <div className="flex shrink-0 flex-wrap gap-1.5 border-t border-violet-500/10 bg-violet-500/[0.03] px-3 py-2">
               {["What are your services?", "Show voice demos", "Book a demo"].map((chip) => (
                 <button
                   key={chip}
@@ -305,7 +338,7 @@ const VoiceAssistant: React.FC = () => {
                   setTextInput("");
                 }
               }}
-              className="flex items-center gap-2 border-t border-violet-500/15 bg-background/80 px-3 py-2.5"
+              className="flex shrink-0 items-center gap-2 border-t border-violet-500/15 bg-background/80 px-3 py-2.5"
             >
               <input
                 type="text"
