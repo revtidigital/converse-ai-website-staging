@@ -29,6 +29,7 @@ const VoiceAssistant: React.FC = () => {
       "Always call search_knowledge_base for specific website details (pricing, case studies, metrics, compliance, office address, phone numbers, go-live timelines, or product features). For very long, multi-part, or complex comparison/ROI queries, call reason_and_calculate.",
       "NEVER guess or make up information, and NEVER answer general out-of-context topics like coding algorithms, recipes, weather, or stock prices. Politely decline and redirect to Converse AI or offer to connect them with the team (+91-9982323333 / contact@theconverseai.com).",
       "When the user asks to open, go to, or view any service, page, or section, immediately call navigate_to with the matching path (and #section if applicable) from Website Map: e.g., 'voice demos' / 'interactive voice demos' -> '/#voice-demos' (Home page Voice Demos section), 'voice samples' / 'sample calls' -> '/services/ai-voice-agents#sample-calls', 'WhatsApp automation' -> '/whatsapp-ai-chatbot', 'AI voice agents' -> '/services/ai-voice-agents', 'agentic automation' -> '/services/agentic-automation', 'pricing' -> '/pricing', 'case studies' -> '/case-studies', 'contact' -> '/contact-us'.",
+      "If you receive a [STATE_EVENT:silence_nudge] event (meaning the user has been quiet for ~18 seconds), give a warm, brief, contextual nudge based on activePage (e.g., on /book-demo offer to help fill the form, on / offer to show Voice Demos or explain services) without sounding repetitive or robotic.",
       "When the user says 'fill', 'set', or gives form details (name, email, phone, service/product, or message), you MUST invoke the fill_form_field function call for each field in that same turn instead of only repeating them verbally. If there is no active form on the current page, call navigate_to('/book-demo') first and then call fill_form_field. If a field has manualLocked: true, NEVER say it cannot be updated—politely ask the user to confirm overwriting their manual edit, and once confirmed, call fill_form_field with confirmedOverwrite: true. Before calling submit_lead: (1) ensure every required field (including Select Product / Service of Interest) is filled via fill_form_field, (2) politely ask if they want to add an optional message/project notes, and (3) do a full chunked read-back + ask explicit verbal confirmation (including Terms & Conditions). After submit_lead, offer to check/book a Google Calendar demo slot using check_calendar_availability and book_calendar_slot (if server calendar is unconfigured, tell them the on-screen Google Calendar scheduler is open to pick a slot).",
       `Website Map:\n${siteIndex}`,
     ].join("\n\n");
@@ -121,13 +122,30 @@ const VoiceAssistant: React.FC = () => {
 
       {/* Converse AI Live Voice Panel */}
       {panelOpen && (
-        <div className="flex min-h-0 w-[340px] max-w-[calc(100vw-2.5rem)] flex-1 flex-col overflow-hidden rounded-2xl border border-violet-500/20 bg-white/95 shadow-2xl backdrop-blur-xl dark:bg-zinc-950/95">
+        <div className="flex min-h-0 w-[356px] max-w-[calc(100vw-2rem)] flex-1 flex-col overflow-hidden rounded-3xl border border-violet-500/25 bg-white/95 shadow-[0_20px_60px_-15px_rgba(124,58,237,0.35)] backdrop-blur-xl dark:bg-zinc-950/95">
           <div className="flex items-center justify-between bg-gradient-to-r from-violet-600 via-purple-600 to-fuchsia-600 px-4 py-3 text-white">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4" />
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15 backdrop-blur-sm">
+                <Sparkles className="h-4 w-4 text-white" />
+              </div>
               <div>
-                <p className="text-sm font-semibold leading-tight">Converse AI Voice</p>
-                <p className="text-[11px] text-white/80">{statusLabel}</p>
+                <p className="text-sm font-semibold tracking-tight leading-tight">Converse AI</p>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-white/85">
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      status === "connected" && !isPaused
+                        ? isAgentSpeaking
+                          ? "animate-ping bg-amber-300"
+                          : isUserSpeaking
+                            ? "animate-pulse bg-emerald-300"
+                            : "bg-emerald-300"
+                        : status === "error"
+                          ? "bg-rose-300"
+                          : "bg-white/60"
+                    }`}
+                  />
+                  <span>{statusLabel}</span>
+                </div>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -136,7 +154,7 @@ const VoiceAssistant: React.FC = () => {
                   type="button"
                   onClick={togglePause}
                   aria-label={isPaused ? "Resume voice" : "Pause voice"}
-                  className="flex items-center gap-1 rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium text-white transition hover:bg-white/25"
+                  className="flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/25"
                 >
                   {isPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
                   <span>{isPaused ? "Resume" : "Pause"}</span>
@@ -149,46 +167,61 @@ const VoiceAssistant: React.FC = () => {
                   if (isActive) void stopSession("user_hangup");
                 }}
                 aria-label="Close voice assistant"
-                className="rounded-lg p-1 text-white/80 transition hover:bg-white/15 hover:text-white"
+                className="rounded-full p-1.5 text-white/80 transition hover:bg-white/15 hover:text-white"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          {/* Reactive Voice Orb */}
-          <div className="flex shrink-0 flex-col items-center justify-center border-b border-violet-500/10 bg-gradient-to-b from-violet-500/5 to-transparent py-2.5">
-            <div className="relative flex h-14 w-14 items-center justify-center">
+          {/* Reactive Voice Orb Stage */}
+          <div className="flex shrink-0 flex-col items-center justify-center border-b border-violet-500/10 bg-gradient-to-b from-violet-500/[0.08] via-fuchsia-500/[0.03] to-transparent px-4 py-3">
+            <div className="relative flex h-16 w-16 items-center justify-center">
               {(isAgentSpeaking || isUserSpeaking || status === "connected") && !isPaused && (
-                <span
-                  className={`absolute inset-0 rounded-full bg-gradient-to-tr from-violet-500/40 to-fuchsia-500/40 blur-md transition-transform duration-300 ${
-                    isAgentSpeaking
-                      ? "animate-ping scale-110"
-                      : isUserSpeaking
-                        ? "animate-pulse scale-105"
-                        : "scale-95 opacity-60"
-                  }`}
-                />
+                <>
+                  <span
+                    className={`absolute inset-0 rounded-full blur-md transition-all duration-300 ${
+                      isUserSpeaking
+                        ? "animate-ping bg-emerald-400/45 scale-110"
+                        : isAgentSpeaking
+                          ? "animate-ping bg-gradient-to-tr from-violet-500/50 to-fuchsia-500/50 scale-115"
+                          : "animate-pulse bg-violet-500/25 scale-95"
+                    }`}
+                  />
+                  <span
+                    className={`absolute inset-1 rounded-full border transition-transform duration-300 ${
+                      isUserSpeaking
+                        ? "border-emerald-400/50 scale-105"
+                        : isAgentSpeaking
+                          ? "border-fuchsia-400/50 scale-110"
+                          : "border-violet-400/30 scale-100"
+                    }`}
+                  />
+                </>
               )}
               <div
-                className={`relative flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/30 transition-transform duration-200 ${
+                className={`relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/35 transition-transform duration-200 ${
                   isAgentSpeaking ? "scale-110" : isUserSpeaking ? "scale-105" : "scale-100"
                 }`}
               >
                 <Mic className="h-5 w-5" />
               </div>
             </div>
-            <span className="mt-1.5 text-xs font-medium text-muted-foreground">{statusLabel}</span>
+            <span className="mt-1.5 rounded-full bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300">
+              {status === "connected" && !isPaused && !isAgentSpeaking && !isUserSpeaking
+                ? "Listening · Speak anytime"
+                : statusLabel}
+            </span>
             {status === "connected" && availableMics.length > 1 && (
               <select
                 aria-label="Select microphone"
                 value={activeMicId}
                 onChange={(e) => void switchMic(e.target.value)}
-                className="mt-2 max-w-[260px] truncate rounded-lg border border-violet-500/20 bg-white/80 px-2 py-1 text-[11px] text-foreground outline-none dark:bg-zinc-900"
+                className="mt-2 max-w-[260px] truncate rounded-full border border-violet-500/20 bg-white/90 px-3 py-1 text-[11px] text-foreground shadow-sm outline-none transition focus:border-violet-500 dark:bg-zinc-900"
               >
                 {availableMics.map((m) => (
                   <option key={m.deviceId} value={m.deviceId}>
-                    {m.label}
+                    🎙 {m.label}
                   </option>
                 ))}
               </select>
@@ -217,13 +250,16 @@ const VoiceAssistant: React.FC = () => {
             {messages.map((msg) => (
               <div
                 key={msg.id}
-                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                className={`flex flex-col ${msg.role === "user" ? "items-end" : "items-start"}`}
               >
+                <span className="mb-0.5 px-1 text-[10px] font-medium text-muted-foreground/80">
+                  {msg.role === "user" ? "You" : "Converse AI"}
+                </span>
                 <div
-                  className={`max-w-[85%] rounded-2xl px-3 py-2 text-xs leading-relaxed ${
+                  className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed shadow-sm ${
                     msg.role === "user"
                       ? "rounded-br-sm bg-gradient-to-r from-violet-600 to-purple-600 text-white"
-                      : "rounded-bl-sm border border-violet-500/15 bg-violet-50/70 text-foreground dark:bg-zinc-900"
+                      : "rounded-bl-sm border border-violet-500/15 bg-violet-50/80 text-foreground dark:bg-zinc-900"
                   }`}
                 >
                   {msg.text}
@@ -238,6 +274,21 @@ const VoiceAssistant: React.FC = () => {
             )}
             <div ref={scrollEndRef} />
           </div>
+
+          {status === "connected" && messages.length <= 1 && (
+            <div className="flex flex-wrap gap-1.5 border-t border-violet-500/10 bg-violet-500/[0.03] px-3 py-2">
+              {["What are your services?", "Show voice demos", "Book a demo"].map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => sendTextMessage(chip)}
+                  className="rounded-full border border-violet-500/20 bg-white/90 px-2.5 py-1 text-[11px] font-medium text-violet-700 transition hover:border-violet-500 hover:bg-violet-50 dark:bg-zinc-900 dark:text-violet-300"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+          )}
 
           {status === "connected" && (
             <form
@@ -254,13 +305,13 @@ const VoiceAssistant: React.FC = () => {
                 value={textInput}
                 onChange={(e) => setTextInput(e.target.value)}
                 placeholder="Type or speak anytime..."
-                className="flex-1 rounded-xl border border-violet-500/20 bg-white/80 px-3 py-1.5 text-xs text-foreground outline-none focus:border-violet-500 dark:bg-zinc-900"
+                className="flex-1 rounded-full border border-violet-500/20 bg-white/90 px-3.5 py-1.5 text-xs text-foreground outline-none transition focus:border-violet-500 dark:bg-zinc-900"
               />
               <button
                 type="submit"
                 disabled={!textInput.trim()}
                 aria-label="Send message"
-                className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white transition hover:opacity-90 disabled:opacity-40"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-sm transition hover:opacity-90 disabled:opacity-40"
               >
                 <Send className="h-3.5 w-3.5" />
               </button>
