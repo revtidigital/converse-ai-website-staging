@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { z } from "zod";
 import { VOICE_CONFIG } from "../src/lib/voice/config.js";
+import { buildCompactSiteIndex } from "../src/lib/voice/siteIndex.js";
 import { searchVoiceKnowledgeBase } from "../server/voiceKnowledgeBase.js";
 import {
   checkAndClaimIdempotencyKey,
@@ -27,56 +28,63 @@ const SubmitLeadArgsSchema = z.object({
   formSource: z.string().trim().optional().default("Voice Assistant - S2S"),
 });
 
-async function runReasoningModel(query: string, context: string): Promise<string> {
+async function runReasoningModel(
+  query: string,
+  context: string,
+  fallbackText: string,
+): Promise<string> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured.");
+    return fallbackText;
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), VOICE_CONFIG.TOOL_TIMEOUT_MS);
+  const siteIndex = buildCompactSiteIndex();
+  const prompt = [
+    "You are Converse AI's helpful, factual website assistant. Answer using ONLY the Website Map and Retrieved Knowledge Base Context below.",
+    "Never answer general out-of-context topics (coding, weather, recipes, stocks, politics); politely decline and redirect to Converse AI.",
+    "Be clear and concise (2-4 sentences). If pricing or custom setup is needed, offer to book a demo at /book-demo or contact +91-9982323333 / contact@theconverseai.com.",
+    `Website Map:\n${siteIndex}`,
+    `Retrieved Knowledge Base Context:\n${context}`,
+    `Question:\n${query}`,
+  ].join("\n\n");
 
-  try {
-    const resp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-        apiKey,
-      )}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: `You are Converse AI's reasoning assistant. Give a concise, factual, spoken-friendly answer (2-3 sentences max) based only on the context below.\n\nContext:\n${context}\n\nQuestion:\n${query}`,
-                },
-              ],
+  const models = ["gemini-3.5-flash-lite", "gemini-3.5-flash"];
+  for (const model of models) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), VOICE_CONFIG.TOOL_TIMEOUT_MS);
+    try {
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+          apiKey,
+        )}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.2,
+              maxOutputTokens: 320,
             },
-          ],
-          generationConfig: {
-            temperature: 0.2,
-            maxOutputTokens: 250,
-          },
-        }),
-      },
-    );
+          }),
+        },
+      );
 
-    if (!resp.ok) {
-      throw new Error(`Reasoning model failed (${resp.status})`);
+      if (!resp.ok) continue;
+      const json = (await resp.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = json.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+      if (text) return text;
+    } catch {
+      // Try next fallback model
+    } finally {
+      clearTimeout(timeout);
     }
-    const json = (await resp.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    return (
-      json.candidates?.[0]?.content?.parts?.[0]?.text?.trim() ||
-      "I can connect you with our team for a custom breakdown."
-    );
-  } finally {
-    clearTimeout(timeout);
   }
+
+  return fallbackText;
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -124,7 +132,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const contextText = kb.chunks
         .map((c) => `[${c.pagePath} - ${c.section}]: ${c.content}`)
         .join("\n");
-      const answer = await runReasoningModel(query, contextText);
+      const fallbackText =
+        kb.chunks
+          .slice(0, 2)
+          .map((c) => c.content)
+          .join(" ") || "Please visit /book-demo or contact +91-9982323333 for details.";
+      const answer = await runReasoningModel(query, contextText, fallbackText);
       return res.status(200).json({ ok: true, turnId, data: { answer } });
     }
 
