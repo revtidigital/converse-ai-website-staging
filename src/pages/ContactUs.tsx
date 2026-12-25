@@ -99,11 +99,18 @@ const ContactUs = () => {
         },
         { name: "subject", label: "Subject", type: "text", currentValue: formDataRef.current.subject },
         { name: "message", label: "Message", type: "textarea", required: true, currentValue: formDataRef.current.message },
+        {
+          name: "agreeToTerms",
+          label: "Terms & Conditions Agreement",
+          type: "checkbox",
+          required: true,
+          currentValue: formDataRef.current.agreeToTerms ? "true" : "",
+        },
       ],
       setFieldValue: (fieldName, value) => {
         setFormData((prev) => ({
           ...prev,
-          [fieldName]: value,
+          [fieldName]: fieldName === "agreeToTerms" ? value === "true" : value,
         }));
       },
       onVoiceSubmitted: () => {

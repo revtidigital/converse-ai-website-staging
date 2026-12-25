@@ -223,6 +223,9 @@ export function executeClientTool(
       normalized = normalizeSelectValue(rawValue, schema?.options);
       const res = NonEmptyTextSchema.safeParse(normalized);
       if (!res.success) validationError = res.error.errors[0]?.message || "Empty value";
+    } else if (fieldType === "checkbox") {
+      const lower = rawValue.trim().toLowerCase();
+      normalized = /^(true|yes|haan|ha|ok|okay|yeah|agree|checked|1|confirm)$/.test(lower) ? "true" : "";
     } else {
       const res = NonEmptyTextSchema.safeParse(normalized);
       if (!res.success) validationError = res.error.errors[0]?.message || "Empty value";

@@ -25,7 +25,7 @@ export type VoiceLocale = "en" | "hinglish";
 export interface FormFieldSchema {
   name: string;
   label: string;
-  type: "text" | "email" | "tel" | "select" | "textarea" | "date";
+  type: "text" | "email" | "tel" | "select" | "textarea" | "date" | "checkbox";
   required?: boolean;
   options?: string[];
   manualLocked?: boolean;

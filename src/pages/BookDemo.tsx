@@ -104,11 +104,18 @@ const BookDemo = () => {
           currentValue: formDataRef.current.product,
         },
         { name: "message", label: "Project Notes", type: "textarea", currentValue: formDataRef.current.message },
+        {
+          name: "agreeToTerms",
+          label: "Terms & Conditions Agreement",
+          type: "checkbox",
+          required: true,
+          currentValue: formDataRef.current.agreeToTerms ? "true" : "",
+        },
       ],
       setFieldValue: (fieldName, value) => {
         setFormData((prev) => ({
           ...prev,
-          [fieldName]: value,
+          [fieldName]: fieldName === "agreeToTerms" ? value === "true" : value,
         }));
       },
       onVoiceSubmitted: () => {
