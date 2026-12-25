@@ -176,41 +176,48 @@ const VoiceAssistant: React.FC = () => {
 
           {/* Reactive Voice Orb Stage */}
           <div className="flex shrink-0 flex-col items-center justify-center border-b border-violet-500/10 bg-gradient-to-b from-violet-500/[0.08] via-fuchsia-500/[0.03] to-transparent px-4 py-3">
-            <div className="relative flex h-16 w-16 items-center justify-center">
+            <div className="relative flex h-20 w-20 items-center justify-center">
               {(isAgentSpeaking || isUserSpeaking || status === "connected") && !isPaused && (
                 <>
                   <span
-                    className={`absolute inset-0 rounded-full blur-md transition-all duration-300 ${
+                    className={`absolute inset-0 rounded-full blur-xl transition-all duration-300 ${
                       isUserSpeaking
-                        ? "animate-ping bg-emerald-400/45 scale-110"
+                        ? "animate-ping bg-emerald-400/40 scale-110"
                         : isAgentSpeaking
-                          ? "animate-ping bg-gradient-to-tr from-violet-500/50 to-fuchsia-500/50 scale-115"
+                          ? "animate-ping bg-gradient-to-tr from-violet-500/55 to-fuchsia-500/55 scale-125"
                           : "animate-pulse bg-violet-500/25 scale-95"
                     }`}
                   />
                   <span
-                    className={`absolute inset-1 rounded-full border transition-transform duration-300 ${
+                    className={`absolute inset-1.5 rounded-full border-2 transition-transform duration-300 ${
                       isUserSpeaking
-                        ? "border-emerald-400/50 scale-105"
+                        ? "border-emerald-400/60 scale-105"
                         : isAgentSpeaking
-                          ? "border-fuchsia-400/50 scale-110"
-                          : "border-violet-400/30 scale-100"
+                          ? "border-fuchsia-400/60 scale-110"
+                          : "border-violet-400/35 scale-100"
                     }`}
                   />
                 </>
               )}
               <div
-                className={`relative flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-500 text-white shadow-lg shadow-violet-500/35 transition-transform duration-200 ${
+                className={`relative flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 via-purple-600 to-fuchsia-500 text-white shadow-[0_0_25px_rgba(139,92,246,0.45)] transition-transform duration-200 ${
                   isAgentSpeaking ? "scale-110" : isUserSpeaking ? "scale-105" : "scale-100"
                 }`}
               >
-                <Mic className="h-5 w-5" />
+                {isAgentSpeaking ? (
+                  <div className="flex items-center gap-1">
+                    <span className="h-3 w-1 animate-bounce rounded-full bg-white [animation-delay:-0.3s]" />
+                    <span className="h-5 w-1 animate-bounce rounded-full bg-white [animation-delay:-0.15s]" />
+                    <span className="h-4 w-1 animate-bounce rounded-full bg-white" />
+                    <span className="h-5 w-1 animate-bounce rounded-full bg-white [animation-delay:-0.2s]" />
+                  </div>
+                ) : (
+                  <Mic className="h-6 w-6" />
+                )}
               </div>
             </div>
-            <span className="mt-1.5 rounded-full bg-violet-500/10 px-2.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300">
-              {status === "connected" && !isPaused && !isAgentSpeaking && !isUserSpeaking
-                ? "Listening · Speak anytime"
-                : statusLabel}
+            <span className="mt-1.5 rounded-full bg-violet-500/10 px-3 py-0.5 text-[11px] font-semibold tracking-wide text-violet-700 dark:text-violet-300">
+              {statusLabel}
             </span>
             {status === "connected" && availableMics.length > 1 && (
               <select
